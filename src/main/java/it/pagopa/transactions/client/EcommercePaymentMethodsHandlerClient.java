@@ -142,9 +142,9 @@ public class EcommercePaymentMethodsHandlerClient {
     }
 
     /**
-     * Builds the log attributes common to every call towards the payment-methods-handler:
-     * ctx_client_id always, ctx_authorization_request_id only when the call is bound to an
-     * NPG order (orderId).
+     * Builds the log attributes common to every call towards the
+     * payment-methods-handler: ctx_client_id always, ctx_authorization_request_id
+     * only when the call is bound to an NPG order (orderId).
      */
     private static Map<LogTracingUtils.AttributeKeys, String> logAttributes(
                                                                             String xClientId,
