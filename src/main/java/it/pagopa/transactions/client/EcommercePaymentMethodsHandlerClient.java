@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -150,7 +150,7 @@ public class EcommercePaymentMethodsHandlerClient {
                                                                             String xClientId,
                                                                             String orderId
     ) {
-        Map<LogTracingUtils.AttributeKeys, String> attributes = new HashMap<>();
+        Map<LogTracingUtils.AttributeKeys, String> attributes = new EnumMap<>(LogTracingUtils.AttributeKeys.class);
         attributes.put(LogTracingUtils.AttributeKeys.CTX_CLIENT_ID, Objects.toString(xClientId));
         if (orderId != null) {
             attributes.put(LogTracingUtils.AttributeKeys.CTX_AUTHORIZATION_REQUEST_ID, orderId);
