@@ -236,6 +236,12 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                                 v.getEventCode()
                                                         )
                                                 )
+                                                .details(
+                                                        Map.of(
+                                                                "close_payment_outcome",
+                                                                v.getData().getResponseOutcome().toString()
+                                                        )
+                                                )
                                                 .logInfo(log, "Saved domain event")
                                 )
                                 .then(
@@ -278,6 +284,12 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                             Map.of(
                                                                     LogTracingUtils.AttributeKeys.CTX_EVENT_CODE,
                                                                     e.getEventCode()
+                                                            )
+                                                    )
+                                                    .details(
+                                                            Map.of(
+                                                                    "send_payment_result_outcome",
+                                                                    e.getData().getResponseOutcome().toString()
                                                             )
                                                     )
                                                     .logInfo(log, "Saved domain event");
