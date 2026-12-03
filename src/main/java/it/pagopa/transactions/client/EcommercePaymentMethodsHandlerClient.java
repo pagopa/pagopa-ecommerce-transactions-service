@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 import reactor.core.publisher.Mono;
 
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -46,10 +47,10 @@ public class EcommercePaymentMethodsHandlerClient {
         String clientId = resolveSupportedClientId(xClientId);
 
         return ecommercePaymentMethodsHandlerWebClientV1.getPaymentMethod(paymentMethodId, clientId)
-                .doOnNext(v -> logSuccess("Retrieved payment method"))
+                .doOnNext(v -> logSuccess("Retrieved payment method", paymentMethodId, xClientId, null))
                 .doOnError(
                         WebClientResponseException.class,
-                        EcommercePaymentMethodsHandlerClient::logWebClientException
+                        e -> logWebClientException(e, paymentMethodId, xClientId, null)
                 )
                 .onErrorMap(
                         err -> err instanceof WebClientResponseException.NotFound
@@ -66,10 +67,10 @@ public class EcommercePaymentMethodsHandlerClient {
         String clientId = resolveSupportedClientId(xClientId);
 
         return ecommercePaymentMethodsHandlerWebClientV1.getSessionPaymentMethod(paymentMethodId, orderId, clientId)
-                .doOnNext(v -> logSuccess("Retrieved session payment method"))
+                .doOnNext(v -> logSuccess("Retrieved session payment method", paymentMethodId, xClientId, orderId))
                 .doOnError(
                         WebClientResponseException.class,
-                        EcommercePaymentMethodsHandlerClient::logWebClientException
+                        e -> logWebClientException(e, paymentMethodId, xClientId, orderId)
                 )
                 .onErrorMap(err -> new InvalidRequestException("Error while invoke method retrieve card data"));
     }
@@ -88,10 +89,10 @@ public class EcommercePaymentMethodsHandlerClient {
                 clientId,
                 new PatchSessionRequestDto().transactionId(transactionId)
         )
-                .doOnSuccess(v -> logSuccess("Updated session payment method"))
+                .doOnSuccess(v -> logSuccess("Updated session payment method", paymentMethodId, xClientId, orderId))
                 .doOnError(
                         WebClientResponseException.class,
-                        EcommercePaymentMethodsHandlerClient::logWebClientException
+                        e -> logWebClientException(e, paymentMethodId, xClientId, orderId)
                 )
                 .onErrorMap(err -> new InvalidRequestException("Error while invoke method update session"));
     }
@@ -119,20 +120,23 @@ public class EcommercePaymentMethodsHandlerClient {
                                 .success()
                                 .details(
                                         Map.of(
+                                                "payment_method_id",
+                                                Objects.toString(paymentMethodId),
                                                 "psp_ids",
                                                 Objects.toString(calculateFeeRequestDto.getIdPspList()),
                                                 "is_all_ccp",
                                                 Objects.toString(calculateFeeRequestDto.getIsAllCCP()),
                                                 "touchpoint",
-                                                calculateFeeRequestDto.getTouchpoint()
+                                                Objects.toString(calculateFeeRequestDto.getTouchpoint())
                                         )
                                 )
+                                .attributes(logAttributes(xClientId, null))
                                 .logInfo(log, "Retrieved calculated fees")
                 )
                 .map(mapper::fromHandlerFeeResponse)
                 .doOnError(
                         WebClientResponseException.class,
-                        EcommercePaymentMethodsHandlerClient::logWebClientException
+                        e -> logWebClientException(e, paymentMethodId, xClientId, null)
                 )
                 .onErrorMap(
                         err -> new InvalidRequestException("Error while invoke method for read psp list from handler")
@@ -150,14 +154,26 @@ public class EcommercePaymentMethodsHandlerClient {
                 : parsedClient).name();
     }
 
-    private static void logSuccess(String message) {
+    private static void logSuccess(
+                                   String message,
+                                   String paymentMethodId,
+                                   String xClientId,
+                                   String orderId
+    ) {
         LogTracingUtils.loggerTracingUtils()
                 .dependency(LogTracingUtils.PAYMENT_METHODS_HANDLER_DEPENDENCY)
                 .success()
+                .details(Map.of("payment_method_id", Objects.toString(paymentMethodId)))
+                .attributes(logAttributes(xClientId, orderId))
                 .logInfo(log, message);
     }
 
-    private static void logWebClientException(WebClientResponseException e) {
+    private static void logWebClientException(
+                                              WebClientResponseException e,
+                                              String paymentMethodId,
+                                              String xClientId,
+                                              String orderId
+    ) {
         LogTracingUtils.loggerTracingUtils()
                 .dependency(LogTracingUtils.PAYMENT_METHODS_HANDLER_DEPENDENCY)
                 .failure()
@@ -166,9 +182,29 @@ public class EcommercePaymentMethodsHandlerClient {
                                 "status_code",
                                 Objects.toString(e.getStatusCode()),
                                 "response_body",
-                                e.getResponseBodyAsString()
+                                e.getResponseBodyAsString(),
+                                "payment_method_id",
+                                Objects.toString(paymentMethodId)
                         )
                 )
+                .attributes(logAttributes(xClientId, orderId))
                 .logError(log, e, "Got bad response from payment-methods-handler");
+    }
+
+    /**
+     * Builds the log attributes common to every call towards the
+     * payment-methods-handler: ctx_client_id always, ctx_authorization_request_id
+     * only when the call is bound to an NPG order (orderId).
+     */
+    private static Map<LogTracingUtils.AttributeKeys, String> logAttributes(
+                                                                            String xClientId,
+                                                                            String orderId
+    ) {
+        Map<LogTracingUtils.AttributeKeys, String> attributes = new EnumMap<>(LogTracingUtils.AttributeKeys.class);
+        attributes.put(LogTracingUtils.AttributeKeys.CTX_CLIENT_ID, Objects.toString(xClientId));
+        if (orderId != null) {
+            attributes.put(LogTracingUtils.AttributeKeys.CTX_AUTHORIZATION_REQUEST_ID, orderId);
+        }
+        return attributes;
     }
 }
