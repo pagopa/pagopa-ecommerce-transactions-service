@@ -358,6 +358,13 @@ public class TransactionRequestAuthorizationHandler extends TransactionRequestAu
                                                         .authDetails()instanceof WalletAuthRequestDetailsDto walletAuthRequestDetailsDto
                                                                 ? new WalletInfo(
                                                                         walletAuthRequestDetailsDto.getWalletId(),
+
+                                                                        authorizationRequestData
+                                                                                .contextualOnboardDetails().map(
+                                                                                        it -> WalletInfo.OnboardingType.CONTEXTUAL_TO_PAYMENT
+                                                                                ).orElse(
+                                                                                        WalletInfo.OnboardingType.STANDARD_ONBOARDING
+                                                                                ),
                                                                         null
                                                                 )
                                                                 : null
