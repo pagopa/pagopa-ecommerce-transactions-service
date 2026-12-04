@@ -309,11 +309,11 @@
       "sha256": "T-tKHPs6GEvPXxmeIJk13plEsYto0MD0PmBqrJ3lH78="
     },
     {
-      "id": "it.pagopa:pagopa-ecommerce-commons:jar:3.12.0",
+      "id": "it.pagopa:pagopa-ecommerce-commons:jar:3.13.0-CHK-5186-trace-wallet-payments-contextual-onboarding-SNAPSHOT-ed3ba8e",
       "artifactId": "pagopa-ecommerce-commons",
       "groupId": "it.pagopa",
-      "version": "3.12.0",
-      "sha256": "UmRbXttB8wXULJ0Uz3nlgjze-JGshSxAvNQl2xZpGkc="
+      "version": "3.13.0-CHK-5186-trace-wallet-payments-contextual-onboarding-SNAPSHOT-ed3ba8e",
+      "sha256": "pRb3ciAYub92wnAVfnEtmMvoCT302H3xM8ndbNPHp70="
     },
     {
       "id": "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:jar:2.18.3",
@@ -1688,11 +1688,11 @@
       "sha256": "deQif7fcX5fD1Gic0cJDn02wvRjOovokLEZWzZPFmao="
     },
     {
-      "id": "it.pagopa:pagopa-ecommerce-commons:test-jar:tests:3.12.0",
+      "id": "it.pagopa:pagopa-ecommerce-commons:test-jar:tests:3.13.0-CHK-5186-trace-wallet-payments-contextual-onboarding-SNAPSHOT-ed3ba8e",
       "artifactId": "pagopa-ecommerce-commons",
       "groupId": "it.pagopa",
-      "version": "3.12.0",
-      "sha256": "_1i-uA9hXp04NpTBEBNX1XPImQlZdEDAalgL5GLpSiw="
+      "version": "3.13.0-CHK-5186-trace-wallet-payments-contextual-onboarding-SNAPSHOT-ed3ba8e",
+      "sha256": "YCLFhWzq2AQYOnfXEC9SrJnVIw-C9haKefS3k4vjVS8="
     },
     {
       "id": "io.netty:netty-resolver-dns-native-macos:jar:osx-aarch_64:4.1.119.Final",

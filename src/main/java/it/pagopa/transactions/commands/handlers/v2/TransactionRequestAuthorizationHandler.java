@@ -25,7 +25,10 @@ import it.pagopa.ecommerce.commons.repositories.ExclusiveLockDocument;
 import it.pagopa.ecommerce.commons.utils.OpenTelemetryUtils;
 import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
 import it.pagopa.generated.ecommerce.redirect.v1.dto.RedirectUrlRequestDto;
-import it.pagopa.generated.transactions.server.model.*;
+import it.pagopa.generated.transactions.server.model.ApmAuthRequestDetailsDto;
+import it.pagopa.generated.transactions.server.model.CardsAuthRequestDetailsDto;
+import it.pagopa.generated.transactions.server.model.RequestAuthorizationResponseDto;
+import it.pagopa.generated.transactions.server.model.WalletAuthRequestDetailsDto;
 import it.pagopa.generated.transactions.v2.server.model.AuthorizationOutcomeDto;
 import it.pagopa.transactions.client.EcommercePaymentMethodsClient;
 import it.pagopa.transactions.client.EcommercePaymentMethodsHandlerClient;
@@ -35,8 +38,8 @@ import it.pagopa.transactions.commands.TransactionRequestAuthorizationCommand;
 import it.pagopa.transactions.commands.data.AuthorizationOutput;
 import it.pagopa.transactions.commands.data.AuthorizationRequestData;
 import it.pagopa.transactions.commands.handlers.TransactionRequestAuthorizationHandlerCommon;
-import it.pagopa.transactions.exceptions.ConflictStatusException;
 import it.pagopa.transactions.exceptions.BadGatewayException;
+import it.pagopa.transactions.exceptions.ConflictStatusException;
 import it.pagopa.transactions.exceptions.InvalidRequestException;
 import it.pagopa.transactions.exceptions.LockNotAcquiredException;
 import it.pagopa.transactions.repositories.TransactionTemplateWrapper;
@@ -574,7 +577,12 @@ public class TransactionRequestAuthorizationHandler extends TransactionRequestAu
                         authorizationRequestData.paymentTypeCode(),
                         clientId,
                         authorizationRequestData.authDetails() instanceof WalletAuthRequestDetailsDto,
-                        gatewayOutcomeResult
+                        gatewayOutcomeResult,
+                        authorizationRequestData.contextualOnboardDetails().map(
+                                it -> UpdateTransactionStatusTracerUtils.WalletOnboardingType.CONTEXTUAL_TO_PAYMENT
+                        ).orElse(
+                                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
+                        )
                 )
         );
     }
