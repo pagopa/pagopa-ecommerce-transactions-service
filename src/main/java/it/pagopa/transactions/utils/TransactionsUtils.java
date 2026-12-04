@@ -4,6 +4,7 @@ import it.pagopa.ecommerce.commons.documents.BaseTransactionEvent;
 import it.pagopa.ecommerce.commons.documents.BaseTransactionView;
 import it.pagopa.ecommerce.commons.documents.PaymentNotice;
 import it.pagopa.ecommerce.commons.documents.v2.authorization.NpgTransactionGatewayAuthorizationRequestedData;
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.Confidential;
 import it.pagopa.ecommerce.commons.domain.v1.EmptyTransaction;
 import it.pagopa.ecommerce.commons.domain.v1.Transaction;
@@ -12,9 +13,6 @@ import it.pagopa.ecommerce.commons.domain.v1.pojos.BaseTransactionWithRequestedA
 import it.pagopa.ecommerce.commons.domain.v2.Email;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto;
-import it.pagopa.generated.transactions.v2_1.server.model.NewTransactionRequestDto;
-import it.pagopa.generated.transactions.v2_1.server.model.PaymentNoticeInfoDto;
-import it.pagopa.generated.transactions.v2.server.model.*;
 import it.pagopa.generated.transactions.v2_1.server.model.*;
 import it.pagopa.transactions.exceptions.NotImplementedException;
 import it.pagopa.transactions.exceptions.TransactionNotFoundException;
@@ -586,13 +584,17 @@ public class TransactionsUtils {
         };
     }
 
-    public Optional<Boolean> isWalletPayment(it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction transaction) {
+    public Boolean isWalletPayment(it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction transaction) {
+        return walletInfo(transaction).isPresent();
+    }
+
+    public Optional<WalletInfo> walletInfo(it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction transaction) {
         return switch (transaction) {
             case it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransactionWithRequestedAuthorization t ->
                     switch (t.getTransactionAuthorizationRequestData().getTransactionGatewayAuthorizationRequestedData()) {
                         case NpgTransactionGatewayAuthorizationRequestedData npgTransactionGatewayAuthorizationRequestedData ->
-                                Optional.of(npgTransactionGatewayAuthorizationRequestedData.getWalletInfo() != null);
-                        default -> Optional.of(false);
+                                Optional.ofNullable(npgTransactionGatewayAuthorizationRequestedData.getWalletInfo());
+                        default -> Optional.empty();
                     };
             default -> Optional.empty();
         };
