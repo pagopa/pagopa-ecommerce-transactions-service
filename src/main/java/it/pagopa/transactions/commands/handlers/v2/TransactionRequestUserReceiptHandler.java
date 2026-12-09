@@ -5,12 +5,12 @@ import it.pagopa.ecommerce.commons.documents.BaseTransactionEvent;
 import it.pagopa.ecommerce.commons.documents.v2.TransactionAuthorizationRequestData;
 import it.pagopa.ecommerce.commons.documents.v2.TransactionClosureData;
 import it.pagopa.ecommerce.commons.documents.v2.TransactionClosureSyntheticEvent;
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionClosed;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionEventCode;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionWithClosureError;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionWithClosureRequested;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction;
-import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransactionWithClosureError;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransactionWithPaymentToken;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransactionWithRequestedAuthorization;
 import it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto;
@@ -195,6 +195,7 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                         Optional<TransactionAuthorizationRequestData> optTxWithData = getTransactionAuthorizationRequestData(
                                 tx
                         );
+                        Optional<WalletInfo> walletInfo = transactionsUtils.walletInfo(tx);
                         return Mono.error(
                                 new InvalidRequestException(
                                         "eCommerce and Nodo payment tokens mismatch detected!%ntransactionId: %s,%neCommerce payment tokens: %s%nNodo send payment result payment tokens: %s"
@@ -208,11 +209,13 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                         optTxWithData.map(TransactionAuthorizationRequestData::getPaymentTypeCode)
                                                 .orElse(null),
                                         tx.getClientId().name(),
-                                        transactionsUtils.isWalletPayment(tx).orElseThrow(),
+                                        walletInfo.isPresent(),
                                         new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                                                 command.getData().addUserReceiptRequest().getOutcome().getValue(),
                                                 Optional.empty()
-                                        )
+                                        ),
+                                        walletInfo.map(WalletInfo::getOnboardingType)
+                                                .orElse(WalletInfo.OnboardingType.STANDARD_ONBOARDING)
                                 )
                         );
                     }
@@ -346,7 +349,8 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                                                     log,
                                                                                     "Event successfully sent to queue"
                                                                             );
-
+                                                                    Optional<WalletInfo> walletInfo = transactionsUtils
+                                                                            .walletInfo(transactionClosed);
                                                                     updateTransactionStatusTracerUtils
                                                                             .traceStatusUpdateOperation(
                                                                                     new UpdateTransactionStatusTracerUtils.SendPaymentResultNodoStatusUpdate(
@@ -361,16 +365,23 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                                                                     .getPaymentTypeCode(),
                                                                                             transactionClosed
                                                                                                     .getClientId(),
-                                                                                            transactionsUtils
-                                                                                                    .isWalletPayment(
-                                                                                                            transactionClosed
-                                                                                                    ).orElseThrow(),
+                                                                                            walletInfo.isPresent(),
                                                                                             new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                                                                                                     command.getData()
                                                                                                             .addUserReceiptRequest()
                                                                                                             .getOutcome()
                                                                                                             .getValue(),
                                                                                                     Optional.empty()
+                                                                                            ),
+                                                                                            walletInfo.map(
+                                                                                                    WalletInfo::getOnboardingType
+                                                                                            ).map(
+                                                                                                    it -> UpdateTransactionStatusTracerUtils.WalletOnboardingType
+                                                                                                            .valueOf(
+                                                                                                                    it.name()
+                                                                                                            )
+                                                                                            ).orElse(
+                                                                                                    UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
                                                                                             )
                                                                                     )
                                                                             );
@@ -405,15 +416,16 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
     private Optional<TransactionAuthorizationRequestData> getTransactionAuthorizationRequestData(BaseTransactionWithPaymentToken tx) {
         return Optional.of(tx)
                 .flatMap(t ->
-                    switch (t) {
-                        case BaseTransactionWithRequestedAuthorization transaction -> Optional.of(transaction.getTransactionAuthorizationRequestData());
-                        case TransactionWithClosureError transaction -> transaction.transactionAtPreviousState()
-                                .flatMap(trx -> trx.fold(
-                                        l -> Optional.empty(),
-                                        r -> Optional.of(r.getTransactionAuthorizationRequestData())
-                                ));
-                        default -> Optional.empty();
-                    }
+                        switch (t) {
+                            case BaseTransactionWithRequestedAuthorization transaction ->
+                                    Optional.of(transaction.getTransactionAuthorizationRequestData());
+                            case TransactionWithClosureError transaction -> transaction.transactionAtPreviousState()
+                                    .flatMap(trx -> trx.fold(
+                                            l -> Optional.empty(),
+                                            r -> Optional.of(r.getTransactionAuthorizationRequestData())
+                                    ));
+                            default -> Optional.empty();
+                        }
                 );
     }
 
@@ -421,6 +433,7 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                                         BaseTransactionWithRequestedAuthorization tx,
                                                                         String outcome
     ) {
+        Optional<WalletInfo> walletInfo = transactionsUtils.walletInfo(tx);
         return Mono.error(
                 new ConflictStatusException(
                         tx.getTransactionId(),
@@ -429,11 +442,13 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                         tx.getTransactionAuthorizationRequestData()
                                 .getPaymentTypeCode(),
                         tx.getClientId().name(),
-                        transactionsUtils.isWalletPayment(tx).orElseThrow(),
+                        walletInfo.isPresent(),
                         new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                                 outcome,
                                 Optional.empty()
-                        )
+                        ),
+                        walletInfo.map(WalletInfo::getOnboardingType)
+                                .orElse(WalletInfo.OnboardingType.STANDARD_ONBOARDING)
                 )
         );
     }
