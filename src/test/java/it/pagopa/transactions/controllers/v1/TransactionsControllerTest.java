@@ -5,6 +5,7 @@ import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
 import io.vavr.control.Either;
 import it.pagopa.ecommerce.commons.documents.v2.Transaction;
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto;
 import it.pagopa.ecommerce.commons.redis.reactivetemplatewrappers.ReactiveExclusiveLockDocumentWrapper;
@@ -24,7 +25,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Mockito;
@@ -55,8 +55,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -1058,7 +1058,8 @@ class TransactionsControllerTest {
                                 TransactionTestUtils.PAYMENT_TYPE_CODE,
                                 "CHECKOUT",
                                 false,
-                                new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult("OK", Optional.empty())
+                                new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult("OK", Optional.empty()),
+                                WalletInfo.OnboardingType.STANDARD_ONBOARDING
                         )
                 ),
                 Arguments.of(
@@ -1070,7 +1071,8 @@ class TransactionsControllerTest {
                                 TransactionTestUtils.PAYMENT_TYPE_CODE,
                                 "CHECKOUT",
                                 false,
-                                new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult("OK", Optional.empty())
+                                new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult("OK", Optional.empty()),
+                                WalletInfo.OnboardingType.STANDARD_ONBOARDING
                         )
                 )
         );
@@ -1124,7 +1126,9 @@ class TransactionsControllerTest {
                 raisedException.paymentTypeCode().get(),
                 Transaction.ClientId.valueOf(raisedException.clientId().get()),
                 raisedException.walletPayment().get(),
-                raisedException.gatewayOutcomeResult().get()
+                raisedException.gatewayOutcomeResult().get(),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType
+                        .valueOf(raisedException.onboardingType().get().toString())
         );
 
         verify(updateTransactionStatusTracerUtils, times(1)).traceStatusUpdateOperation(
