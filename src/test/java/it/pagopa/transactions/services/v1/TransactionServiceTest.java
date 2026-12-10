@@ -6,13 +6,18 @@ import it.pagopa.ecommerce.commons.documents.v2.TransactionAuthorizationRequeste
 import it.pagopa.ecommerce.commons.documents.v2.authorization.NpgTransactionGatewayAuthorizationData;
 import it.pagopa.ecommerce.commons.documents.v2.authorization.NpgTransactionGatewayAuthorizationRequestedData;
 import it.pagopa.ecommerce.commons.documents.v2.authorization.RedirectTransactionGatewayAuthorizationRequestedData;
-import it.pagopa.ecommerce.commons.domain.v2.*;
+import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction;
 import it.pagopa.ecommerce.commons.redis.reactivetemplatewrappers.v2.ReactivePaymentRequestInfoRedisTemplateWrapper;
 import it.pagopa.ecommerce.commons.utils.OpenTelemetryUtils;
 import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
-import it.pagopa.generated.transactions.v2.server.model.*;
-import it.pagopa.transactions.client.*;
+import it.pagopa.generated.transactions.v2.server.model.AuthorizationOutcomeDto;
+import it.pagopa.generated.transactions.v2.server.model.OutcomeNpgGatewayDto;
+import it.pagopa.generated.transactions.v2.server.model.OutcomeRedirectGatewayDto;
+import it.pagopa.generated.transactions.v2.server.model.UpdateAuthorizationRequestDto;
+import it.pagopa.transactions.client.EcommercePaymentMethodsClient;
+import it.pagopa.transactions.client.EcommercePaymentMethodsHandlerClient;
+import it.pagopa.transactions.client.WalletClient;
 import it.pagopa.transactions.repositories.TransactionsEventStoreRepository;
 import it.pagopa.transactions.repositories.TransactionsViewRepository;
 import it.pagopa.transactions.utils.TransactionsUtils;
@@ -256,7 +261,8 @@ class TransactionServiceTest {
                         ),
                         expectedPaymentMethodTypeCode,
                         transactionActivated.getClientId(),
-                        false
+                        false,
+                        UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
                 )
         );
         verify(updateTransactionStatusTracerUtils, times(1)).traceStatusUpdateOperation(

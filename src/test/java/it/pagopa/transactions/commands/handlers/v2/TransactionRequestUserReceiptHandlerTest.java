@@ -49,7 +49,8 @@ import static it.pagopa.generated.transactions.server.model.AddUserReceiptReques
 import static it.pagopa.transactions.utils.Queues.QUEUE_SUCCESSFUL_RESPONSE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class TransactionRequestUserReceiptHandlerTest {
@@ -185,7 +186,8 @@ class TransactionRequestUserReceiptHandlerTest {
                 new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                         OK.getValue(),
                         Optional.empty()
-                )
+                ),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
         );
         /* test */
         StepVerifier.create(updateStatusHandler.handle(addUserReceiptCommand))
@@ -305,7 +307,8 @@ class TransactionRequestUserReceiptHandlerTest {
                 new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                         OK.getValue(),
                         Optional.empty()
-                )
+                ),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
         );
         /* test */
         StepVerifier.create(updateStatusHandler.handle(addUserReceiptCommand))
@@ -429,7 +432,8 @@ class TransactionRequestUserReceiptHandlerTest {
                 new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                         OK.getValue(),
                         Optional.empty()
-                )
+                ),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
         );
         /* test */
         StepVerifier.create(updateStatusHandler.handle(addUserReceiptCommand))
@@ -553,7 +557,8 @@ class TransactionRequestUserReceiptHandlerTest {
                 new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                         OK.getValue(),
                         Optional.empty()
-                )
+                ),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
         );
         /* test */
         StepVerifier.create(updateStatusHandler.handle(addUserReceiptCommand))
@@ -768,7 +773,8 @@ class TransactionRequestUserReceiptHandlerTest {
                 new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                         OK.getValue(),
                         Optional.empty()
-                )
+                ),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
         );
         /* test */
         StepVerifier.create(updateStatusHandler.handle(addUserReceiptCommand))
@@ -905,7 +911,8 @@ class TransactionRequestUserReceiptHandlerTest {
                 new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                         OK.getValue(),
                         Optional.empty()
-                )
+                ),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
         );
         /* test */
         StepVerifier.create(updateStatusHandler.handle(addUserReceiptCommand))
@@ -1617,7 +1624,8 @@ class TransactionRequestUserReceiptHandlerTest {
                 new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                         OK.getValue(),
                         Optional.empty()
-                )
+                ),
+                UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
         );
         verify(updateTransactionStatusTracerUtils, times(1)).traceStatusUpdateOperation(
                 expectedStatusUpdateInfo

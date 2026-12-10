@@ -1,13 +1,14 @@
 package it.pagopa.transactions.exceptions;
 
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
+import jakarta.annotation.Nullable;
+import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
-import jakarta.annotation.Nullable;
-import jakarta.validation.constraints.NotNull;
 import java.util.Optional;
 
 @Builder
@@ -31,6 +32,8 @@ public class ConflictStatusException extends Exception implements TransactionCon
     private final String downstreamHttpStatus;
     @Nullable
     private final String downstreamResponseBody;
+    @Nullable
+    private final WalletInfo.OnboardingType onboardingType;
 
     public ConflictStatusException(TransactionId transactionId) {
         this.transactionId = transactionId;
@@ -42,6 +45,7 @@ public class ConflictStatusException extends Exception implements TransactionCon
         this.transactionStatus = null;
         this.downstreamHttpStatus = null;
         this.downstreamResponseBody = null;
+        this.onboardingType = null;
     }
 
     public ConflictStatusException(
@@ -58,6 +62,7 @@ public class ConflictStatusException extends Exception implements TransactionCon
         this.walletPayment = null;
         this.gatewayOutcomeResult = null;
         this.transactionStatus = null;
+        this.onboardingType = null;
     }
 
     public ConflictStatusException(
@@ -66,7 +71,8 @@ public class ConflictStatusException extends Exception implements TransactionCon
             String paymentTypeCode,
             String clientId,
             Boolean walletPayment,
-            UpdateTransactionStatusTracerUtils.GatewayOutcomeResult gatewayOutcomeResult
+            UpdateTransactionStatusTracerUtils.GatewayOutcomeResult gatewayOutcomeResult,
+            WalletInfo.OnboardingType onboardingType
     ) {
         this(
                 transactionId,
@@ -77,7 +83,8 @@ public class ConflictStatusException extends Exception implements TransactionCon
                 gatewayOutcomeResult,
                 null,
                 null,
-                null
+                null,
+                onboardingType
         );
     }
 
@@ -90,7 +97,8 @@ public class ConflictStatusException extends Exception implements TransactionCon
             UpdateTransactionStatusTracerUtils.GatewayOutcomeResult gatewayOutcomeResult,
             String transactionStatus,
             String downstreamHttpStatus,
-            String downstreamResponseBody
+            String downstreamResponseBody,
+            WalletInfo.OnboardingType onboardingType
     ) {
         this.transactionId = transactionId;
         this.pspId = pspId;
@@ -101,6 +109,7 @@ public class ConflictStatusException extends Exception implements TransactionCon
         this.transactionStatus = transactionStatus;
         this.downstreamHttpStatus = downstreamHttpStatus;
         this.downstreamResponseBody = downstreamResponseBody;
+        this.onboardingType = onboardingType;
     }
 
     @Override
@@ -143,5 +152,10 @@ public class ConflictStatusException extends Exception implements TransactionCon
 
     public Optional<String> downstreamResponseBody() {
         return Optional.ofNullable(downstreamResponseBody);
+    }
+
+    @Override
+    public Optional<WalletInfo.OnboardingType> onboardingType() {
+        return Optional.ofNullable(onboardingType);
     }
 }

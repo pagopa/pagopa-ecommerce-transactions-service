@@ -142,7 +142,13 @@ public class TransactionsController implements TransactionsApi {
                                                                 outcomeInfo.paymentTypeCode().get(),
                                                                 outcomeInfo.clientId().get(),
                                                                 outcomeInfo.walletPayment().get(),
-                                                                outcomeInfo.gatewayOutcomeResult().get()
+                                                                outcomeInfo.gatewayOutcomeResult().get(),
+                                                                outcomeInfo.onboardingType().map(
+                                                                        it -> UpdateTransactionStatusTracerUtils.WalletOnboardingType
+                                                                                .valueOf(it.toString())
+                                                                ).orElse(
+                                                                        UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
+                                                                )
                                                         )
                                                 );
                                         case PROCESSING_ERROR, TRANSACTION_NOT_FOUND -> updateTransactionStatusTracerUtils
@@ -188,10 +194,12 @@ public class TransactionsController implements TransactionsApi {
                     exception.paymentTypeCode(),
                     exception.clientId().map(Transaction.ClientId::valueOf),
                     exception.walletPayment(),
-                    exception.gatewayOutcomeResult()
+                    exception.gatewayOutcomeResult(),
+                    exception.onboardingType()
             );
             case TransactionNotFoundException ignored -> new SendPaymentResultOutcomeInfo(
                     UpdateTransactionStatusTracerUtils.UpdateTransactionStatusOutcome.TRANSACTION_NOT_FOUND,
+                    Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
@@ -206,10 +214,12 @@ public class TransactionsController implements TransactionsApi {
                     exception.paymentTypeCode(),
                     exception.clientId().map(Transaction.ClientId::valueOf),
                     exception.walletPayment(),
-                    exception.gatewayOutcomeResult()
+                    exception.gatewayOutcomeResult(),
+                    exception.onboardingType()
             );
             default -> new SendPaymentResultOutcomeInfo(
                     UpdateTransactionStatusTracerUtils.UpdateTransactionStatusOutcome.PROCESSING_ERROR,
+                    Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
                     Optional.empty(),
