@@ -11,7 +11,7 @@ import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction;
 import it.pagopa.ecommerce.commons.generated.npg.v1.dto.OperationResultDto;
 import it.pagopa.ecommerce.commons.v2.TransactionTestUtils;
-import it.pagopa.generated.transactions.server.model.*;
+import it.pagopa.generated.transactions.v2.server.model.*;
 import it.pagopa.generated.wallet.v1.dto.WalletNotificationRequestCardDetailsDto;
 import it.pagopa.generated.wallet.v1.dto.WalletNotificationRequestDto;
 import it.pagopa.transactions.client.WalletClient;
@@ -23,11 +23,11 @@ import it.pagopa.transactions.exceptions.WalletErrorResponseException;
 import it.pagopa.transactions.repositories.TransactionsEventStoreRepository;
 import it.pagopa.transactions.utils.AuthRequestDataUtils;
 import it.pagopa.transactions.utils.TransactionsUtils;
-import it.pagopa.transactions.utils.UUIDUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
@@ -58,8 +58,6 @@ class TransactionUpdateAuthorizationHandlerTest {
             .mock(TransactionsEventStoreRepository.class);
     private TransactionId transactionId = new TransactionId(TransactionTestUtils.TRANSACTION_ID);
 
-    private final UUIDUtils mockUuidUtils = Mockito.mock(UUIDUtils.class);
-
     private final TransactionsUtils transactionsUtils = new TransactionsUtils(
             eventStoreRepository,
             "warmUpNoticeCodePrefix"
@@ -80,7 +78,7 @@ class TransactionUpdateAuthorizationHandlerTest {
 
     private final it.pagopa.transactions.commands.handlers.v2.TransactionUpdateAuthorizationHandler updateAuthorizationHandler = new TransactionUpdateAuthorizationHandler(
             transactionEventStoreRepository,
-            new AuthRequestDataUtils(mockUuidUtils),
+            new AuthRequestDataUtils(),
             transactionsUtils,
             walletClient,
             walletConfig
@@ -133,8 +131,6 @@ class TransactionUpdateAuthorizationHandlerTest {
                 transactionEventStoreRepository
                         .insert(ArgumentMatchers.<BaseTransactionEvent<TransactionAuthorizationCompletedData>>any())
         ).thenReturn(Mono.just(event));
-        Mockito.when(mockUuidUtils.uuidToBase64(transactionId.uuid()))
-                .thenReturn(transactionId.uuid().toString());
         /* test */
         StepVerifier.create(updateAuthorizationHandler.handle(requestAuthorizationCommand))
                 .expectNextMatches(authorizationStatusUpdatedEvent -> authorizationStatusUpdatedEvent.equals(event))
@@ -195,7 +191,7 @@ class TransactionUpdateAuthorizationHandlerTest {
         /* preconditions */
 
         AuthRequestDataUtils authRequestDataUtilsMock = Mockito.mock(AuthRequestDataUtils.class);
-        Mockito.when(authRequestDataUtilsMock.from(any(), any()))
+        Mockito.when(authRequestDataUtilsMock.from(any()))
                 .thenReturn(new AuthRequestDataUtils.AuthRequestData("", "", "", ""));
         TransactionUpdateAuthorizationHandler updateAuthHandler = new TransactionUpdateAuthorizationHandler(
                 transactionEventStoreRepository,
@@ -261,8 +257,6 @@ class TransactionUpdateAuthorizationHandlerTest {
                 transactionEventStoreRepository
                         .insert(ArgumentMatchers.<BaseTransactionEvent<TransactionAuthorizationCompletedData>>any())
         ).thenReturn(Mono.just(event));
-        Mockito.when(mockUuidUtils.uuidToBase64(transactionId.uuid()))
-                .thenReturn(transactionId.uuid().toString());
         Mockito.when(eventStoreRepository.findByTransactionIdOrderByCreationDateAsc(transactionId.value()))
                 .thenReturn(
                         Flux.fromIterable(
@@ -304,8 +298,21 @@ class TransactionUpdateAuthorizationHandlerTest {
         Mockito.verify(walletClient, Mockito.timeout(2000).times(0)).notifyWallet(any(), any(), any());
     }
 
-    @Test
-    void shouldPerformPostWalletNotificationCallForPaymentWithContextualOnboarding() {
+    private static Stream<Arguments> contextualOnboardingOperationTypeMethodSource() {
+        return Stream.of(
+                Arguments.of("AUTHORIZATION", WalletNotificationRequestDto.OperationTypeEnum.AUTHORIZATION),
+                Arguments.of("CARD_VERIFICATION", WalletNotificationRequestDto.OperationTypeEnum.CARD_VERIFICATION),
+                Arguments.of("UNKNOWN_OPERATION_TYPE", null),
+                Arguments.of(null, null)
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("contextualOnboardingOperationTypeMethodSource")
+    void shouldPerformPostWalletNotificationCallForPaymentWithContextualOnboarding(
+                                                                                   String npgOperationType,
+                                                                                   WalletNotificationRequestDto.OperationTypeEnum expectedOperationType
+    ) {
         WalletInfo walletInfo = new WalletInfo(TransactionTestUtils.NPG_WALLET_ID, null);
         TransactionActivatedEvent activatedEvent = TransactionTestUtils.transactionActivateEvent();
         // authorization performed with a card wallet
@@ -327,7 +334,8 @@ class TransactionUpdateAuthorizationHandlerTest {
                 .operationResult(OutcomeNpgGatewayDto.OperationResultEnum.EXECUTED)
                 .authorizationCode("1234")
                 .paymentEndToEndId("paymentEndToEndId")
-                .cardId4(cardId4);
+                .cardId4(cardId4)
+                .operationType(npgOperationType);
         UpdateAuthorizationRequestDto updateAuthorizationRequest = new UpdateAuthorizationRequestDto()
                 .outcomeGateway(outcomeNpgGatewayDto)
                 .timestampOperation(OffsetDateTime.now());
@@ -352,6 +360,7 @@ class TransactionUpdateAuthorizationHandlerTest {
                         WalletNotificationRequestDto.OperationResultEnum
                                 .valueOf(outcomeNpgGatewayDto.getOperationResult().toString())
                 )
+                .operationType(expectedOperationType)
                 .errorCode(outcomeNpgGatewayDto.getErrorCode())
                 .details(
                         new WalletNotificationRequestCardDetailsDto()
@@ -364,8 +373,6 @@ class TransactionUpdateAuthorizationHandlerTest {
                 transactionEventStoreRepository
                         .insert(ArgumentMatchers.<BaseTransactionEvent<TransactionAuthorizationCompletedData>>any())
         ).thenReturn(Mono.just(event));
-        Mockito.when(mockUuidUtils.uuidToBase64(transactionId.uuid()))
-                .thenReturn(transactionId.uuid().toString());
         Mockito.when(walletClient.notifyWallet(any(), any(), any())).thenReturn(Mono.empty());
         /* test */
         StepVerifier.create(updateAuthorizationHandler.handle(requestAuthorizationCommand))
@@ -472,8 +479,6 @@ class TransactionUpdateAuthorizationHandlerTest {
                 transactionEventStoreRepository
                         .insert(ArgumentMatchers.<BaseTransactionEvent<TransactionAuthorizationCompletedData>>any())
         ).thenReturn(Mono.just(event));
-        Mockito.when(mockUuidUtils.uuidToBase64(transactionId.uuid()))
-                .thenReturn(transactionId.uuid().toString());
         Mockito.when(walletClient.notifyWallet(any(), any(), any())).thenReturn(
                 Mono.error(error),
                 Mono.empty()
@@ -570,8 +575,6 @@ class TransactionUpdateAuthorizationHandlerTest {
                 transactionEventStoreRepository
                         .insert(ArgumentMatchers.<BaseTransactionEvent<TransactionAuthorizationCompletedData>>any())
         ).thenReturn(Mono.just(event));
-        Mockito.when(mockUuidUtils.uuidToBase64(transactionId.uuid()))
-                .thenReturn(transactionId.uuid().toString());
         Mockito.when(walletClient.notifyWallet(any(), any(), any())).thenReturn(
                 Mono.error(
                         new WalletErrorResponseException(
@@ -673,8 +676,6 @@ class TransactionUpdateAuthorizationHandlerTest {
                 transactionEventStoreRepository
                         .insert(ArgumentMatchers.<BaseTransactionEvent<TransactionAuthorizationCompletedData>>any())
         ).thenReturn(Mono.just(event));
-        Mockito.when(mockUuidUtils.uuidToBase64(transactionId.uuid()))
-                .thenReturn(transactionId.uuid().toString());
         Mockito.when(walletClient.notifyWallet(any(), any(), any())).thenReturn(
                 Mono.error(
                         new WalletErrorResponseException(

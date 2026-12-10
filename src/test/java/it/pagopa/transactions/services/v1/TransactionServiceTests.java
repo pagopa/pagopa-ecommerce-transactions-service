@@ -7,6 +7,7 @@ import it.pagopa.ecommerce.commons.documents.PaymentTransferInformation;
 import it.pagopa.ecommerce.commons.documents.v1.Transaction;
 import it.pagopa.ecommerce.commons.documents.v1.TransactionUserReceiptData;
 import it.pagopa.ecommerce.commons.documents.v2.ClosureErrorData;
+import it.pagopa.ecommerce.commons.documents.v2.ErrorType;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.queues.TracingUtils;
 import it.pagopa.ecommerce.commons.redis.reactivetemplatewrappers.ReactiveExclusiveLockDocumentWrapper;
@@ -17,7 +18,6 @@ import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
 import it.pagopa.ecommerce.commons.v1.TransactionTestUtils;
 import it.pagopa.generated.transactions.server.model.*;
 import it.pagopa.transactions.client.*;
-import it.pagopa.transactions.commands.TransactionRequestAuthorizationCommand;
 import it.pagopa.transactions.exceptions.InvalidRequestException;
 import it.pagopa.transactions.exceptions.PaymentMethodNotFoundException;
 import it.pagopa.transactions.exceptions.TransactionNotFoundException;
@@ -27,10 +27,7 @@ import it.pagopa.transactions.utils.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -60,7 +57,6 @@ import static org.mockito.Mockito.*;
 @Import(
     {
             it.pagopa.transactions.services.v1.TransactionsService.class,
-            it.pagopa.transactions.services.v2.TransactionsService.class,
             it.pagopa.transactions.services.v2_1.TransactionsService.class,
             it.pagopa.transactions.commands.handlers.v2.TransactionActivateHandler.class,
             it.pagopa.transactions.commands.handlers.v2.TransactionRequestAuthorizationHandler.class,
@@ -152,9 +148,6 @@ class TransactionServiceTests {
 
     @MockitoBean
     private it.pagopa.transactions.projections.handlers.v2.CancellationRequestProjectionHandler cancellationRequestProjectionHandlerV2;
-
-    @Captor
-    private ArgumentCaptor<TransactionRequestAuthorizationCommand> commandArgumentCaptor;
 
     @MockitoSpyBean
     private TransactionsUtils transactionsUtils;
@@ -380,38 +373,6 @@ class TransactionServiceTests {
         );
     }
 
-    @ParameterizedTest
-    @EnumSource(Transaction.ClientId.class)
-    void shouldConvertClientIdSuccessfully(Transaction.ClientId clientId) {
-        assertEquals(clientId.name(), transactionsServiceV1.convertClientId(clientId).toString());
-    }
-
-    @ParameterizedTest
-    @MethodSource("v2ClientIdMapping")
-    void shouldConvertV2ClientIdSuccessfully(
-                                             String expected,
-                                             it.pagopa.ecommerce.commons.documents.v2.Transaction.ClientId clientId
-    ) {
-        assertEquals(expected, transactionsServiceV1.convertClientId(clientId).toString());
-    }
-
-    @Test
-    void shouldRejectNullClientId() {
-        assertThrows(
-                InvalidRequestException.class,
-                () -> transactionsServiceV1
-                        .convertClientId((it.pagopa.ecommerce.commons.documents.v2.Transaction.ClientId) null)
-        );
-    }
-
-    @Test
-    void shouldThrowsInvalidRequestExceptionForInvalidClientID() {
-        it.pagopa.ecommerce.commons.documents.v1.Transaction.ClientId clientId = Mockito
-                .mock(it.pagopa.ecommerce.commons.documents.v1.Transaction.ClientId.class);
-        Mockito.when(clientId.toString()).thenReturn("InvalidClientID");
-        assertThrows(InvalidRequestException.class, () -> transactionsServiceV1.convertClientId(clientId));
-    }
-
     @Test
     void shouldThrowPaymentMethodNotFoundExceptionForPaymentMethodNotFound() {
         Transaction transaction = TransactionTestUtils.transactionDocument(
@@ -460,7 +421,6 @@ class TransactionServiceTests {
     @Test
     void shouldThrowPaymentMethodNotFoundExceptionForPaymentMethodNotFoundWithPaymentMethodHandler() {
         TransactionsService transactionsServiceV1paymentMethodHandlerEnabled = new TransactionsService(
-                transactionActivateHandlerV2,
                 null, // requestAuthHandlerV2,
                 transactionUpdateAuthorizationHandlerV2,
                 null, // transactionSendClosureRequestHandler,
@@ -471,17 +431,13 @@ class TransactionServiceTests {
                 closureRequestedProjectionHandler,
                 cancellationRequestProjectionHandlerV2,
                 transactionUserReceiptProjectionHandlerV2,
-                null, // transactionsActivationProjectionHandlerV2,
                 repository,
                 ecommercePaymentMethodsClient,
                 ecommercePaymentMethodsHandlerClient,
                 walletClient,
-                uuidUtils,
                 transactionsUtils,
                 transactionsEventStoreRepository,
-                15, // paymentTokenValidity,
                 null, // reactivePaymentRequestInfoRedisTemplateWrapper,
-                confidentialMailUtils,
                 updateTransactionStatusTracerUtils,
                 new HashMap<>(),
                 new HashSet<>(),
@@ -535,9 +491,135 @@ class TransactionServiceTests {
     }
 
     @Test
+    void shouldRetrieveCardDataFromPaymentMethodsHandlerWhenHandlerEnabled() {
+        TransactionsService transactionsServiceV1paymentMethodHandlerEnabled = new TransactionsService(
+                null, // requestAuthHandlerV2,
+                transactionUpdateAuthorizationHandlerV2,
+                null, // transactionSendClosureRequestHandler,
+                null, // transactionRequestUserReceiptHandlerV2,
+                transactionCancelHandlerV2,
+                null, // authorizationProjectionHandlerV2,
+                authorizationUpdateProjectionHandlerV2,
+                closureRequestedProjectionHandler,
+                cancellationRequestProjectionHandlerV2,
+                transactionUserReceiptProjectionHandlerV2,
+                repository,
+                ecommercePaymentMethodsClient,
+                ecommercePaymentMethodsHandlerClient,
+                walletClient,
+                transactionsUtils,
+                transactionsEventStoreRepository,
+                null, // reactivePaymentRequestInfoRedisTemplateWrapper,
+                updateTransactionStatusTracerUtils,
+                new HashMap<>(),
+                new HashSet<>(),
+                new HashSet<>(),
+                true,
+                openTelemetryUtils
+        );
+
+        Transaction transaction = TransactionTestUtils.transactionDocument(
+                it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto.ACTIVATED,
+                ZonedDateTime.now()
+        );
+        transaction.setClientId(Transaction.ClientId.CHECKOUT);
+
+        RequestAuthorizationRequestDto authorizationRequest = new RequestAuthorizationRequestDto()
+                .amount(transaction.getPaymentNotices().stream().mapToLong(PaymentNotice::getAmount).sum())
+                .paymentInstrumentId("paymentInstrumentId")
+                .language(RequestAuthorizationRequestDto.LanguageEnum.IT)
+                .fee(0)
+                .pspId("PSP_CODE")
+                .isAllCCP(false)
+                .details(new CardsAuthRequestDetailsDto().detailType("cards").orderId("orderId"));
+
+        /* preconditions */
+
+        InvalidRequestException exception = new InvalidRequestException(
+                "Error while invoke method retrieve card data"
+        );
+
+        when(ecommercePaymentMethodsHandlerClient.retrieveCardData(any(), any(), any()))
+                .thenReturn(Mono.error(exception));
+
+        when(transactionsEventStoreRepository.findByTransactionIdOrderByCreationDateAsc(any()))
+                .thenReturn(Flux.just(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.transactionActivateEvent()));
+
+        /* test */
+
+        StepVerifier.create(
+                transactionsServiceV1paymentMethodHandlerEnabled
+                        .requestTransactionAuthorization(
+                                TRANSACTION_ID,
+                                UUID.fromString(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.USER_ID),
+                                null,
+                                null,
+                                authorizationRequest
+                        )
+        )
+                .expectError(InvalidRequestException.class)
+                .verify();
+
+        // verify the handler (and not the legacy client) was used to retrieve card data
+        verify(ecommercePaymentMethodsHandlerClient, times(1))
+                .retrieveCardData("paymentInstrumentId", "orderId", "CHECKOUT");
+        verify(ecommercePaymentMethodsClient, times(0)).retrieveCardData(any(), any());
+    }
+
+    @Test
+    void shouldRetrieveCardDataFromLegacyClientWhenHandlerDisabled() {
+        Transaction transaction = TransactionTestUtils.transactionDocument(
+                it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto.ACTIVATED,
+                ZonedDateTime.now()
+        );
+        transaction.setClientId(Transaction.ClientId.CHECKOUT);
+
+        RequestAuthorizationRequestDto authorizationRequest = new RequestAuthorizationRequestDto()
+                .amount(transaction.getPaymentNotices().stream().mapToLong(PaymentNotice::getAmount).sum())
+                .paymentInstrumentId("paymentInstrumentId")
+                .language(RequestAuthorizationRequestDto.LanguageEnum.IT)
+                .fee(0)
+                .pspId("PSP_CODE")
+                .isAllCCP(false)
+                .details(new CardsAuthRequestDetailsDto().detailType("cards").orderId("orderId"));
+
+        /* preconditions */
+
+        InvalidRequestException exception = new InvalidRequestException(
+                "Error while invoke method retrieve card data"
+        );
+
+        when(ecommercePaymentMethodsClient.retrieveCardData(any(), any()))
+                .thenReturn(Mono.error(exception));
+
+        when(transactionsEventStoreRepository.findByTransactionIdOrderByCreationDateAsc(any()))
+                .thenReturn(Flux.just(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.transactionActivateEvent()));
+
+        /* test */
+
+        StepVerifier.create(
+                transactionsServiceV1
+                        .requestTransactionAuthorization(
+                                TRANSACTION_ID,
+                                UUID.fromString(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.USER_ID),
+                                null,
+                                null,
+                                authorizationRequest
+                        )
+        )
+                .expectError(InvalidRequestException.class)
+                .verify();
+
+        // verify the legacy client (and not the handler) was used to retrieve card data
+        verify(ecommercePaymentMethodsClient, times(1))
+                .retrieveCardData("paymentInstrumentId", "orderId");
+        verify(ecommercePaymentMethodsHandlerClient, times(0)).retrieveCardData(any(), any(), any());
+    }
+
+    @Test
     void shouldExecuteTransactionUserCancelKONotFound() {
         String transactionId = UUID.randomUUID().toString();
-        Mockito.when(transactionsEventStoreRepository.findByTransactionIdOrderByCreationDateAsc(any()))
+        when(transactionsEventStoreRepository.findByTransactionIdOrderByCreationDateAsc(any()))
                 .thenReturn(Flux.empty());
         StepVerifier.create(transactionsServiceV1.cancelTransaction(transactionId, null))
                 .expectError(TransactionNotFoundException.class).verify();
@@ -2361,7 +2443,7 @@ class TransactionServiceTests {
         transaction.setUserId(null);
         ClosureErrorData closureErrorData = new ClosureErrorData();
         closureErrorData.setErrorDescription("errorDescription");
-        closureErrorData.setErrorType(ClosureErrorData.ErrorType.KO_RESPONSE_RECEIVED);
+        closureErrorData.setErrorType(ErrorType.KO_RESPONSE_RECEIVED);
         closureErrorData.setHttpErrorCode(HttpStatus.BAD_REQUEST); // 4xx
         transaction.setClosureErrorData(closureErrorData);
         TransactionOutcomeInfoDto expected = new TransactionOutcomeInfoDto()
@@ -2437,7 +2519,7 @@ class TransactionServiceTests {
         transaction.setUserId(null);
         ClosureErrorData closureErrorData = new ClosureErrorData();
         closureErrorData.setErrorDescription("errorDescription");
-        closureErrorData.setErrorType(ClosureErrorData.ErrorType.KO_RESPONSE_RECEIVED);
+        closureErrorData.setErrorType(ErrorType.KO_RESPONSE_RECEIVED);
         closureErrorData.setHttpErrorCode(HttpStatus.UNPROCESSABLE_ENTITY); // 4xx
         transaction.setClosureErrorData(closureErrorData);
         TransactionOutcomeInfoDto expected = new TransactionOutcomeInfoDto()
@@ -2480,7 +2562,7 @@ class TransactionServiceTests {
         transaction.setUserId(null);
         ClosureErrorData closureErrorData = new ClosureErrorData();
         closureErrorData.setErrorDescription("errorDescription");
-        closureErrorData.setErrorType(ClosureErrorData.ErrorType.KO_RESPONSE_RECEIVED);
+        closureErrorData.setErrorType(ErrorType.KO_RESPONSE_RECEIVED);
         closureErrorData.setHttpErrorCode(HttpStatus.BAD_GATEWAY); // 4xx
         transaction.setClosureErrorData(closureErrorData);
         TransactionOutcomeInfoDto expected = new TransactionOutcomeInfoDto()

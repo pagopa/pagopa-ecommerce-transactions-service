@@ -2,13 +2,16 @@ package it.pagopa.transactions.commands.handlers.v2;
 
 import it.pagopa.ecommerce.commons.client.QueueAsyncClient;
 import it.pagopa.ecommerce.commons.documents.BaseTransactionEvent;
+import it.pagopa.ecommerce.commons.documents.v2.TransactionAuthorizationRequestData;
 import it.pagopa.ecommerce.commons.documents.v2.TransactionClosureData;
 import it.pagopa.ecommerce.commons.documents.v2.TransactionClosureSyntheticEvent;
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionClosed;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionEventCode;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionWithClosureError;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionWithClosureRequested;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction;
+import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransactionWithPaymentToken;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransactionWithRequestedAuthorization;
 import it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto;
 import it.pagopa.ecommerce.commons.mdcutilities.LogTracingUtils;
@@ -179,6 +182,45 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                 )
                 .filter(this::isTransactionStatusValid)
                 .switchIfEmpty(alreadyProcessedError)
+                .cast(BaseTransactionWithPaymentToken.class)
+                .filterWhen(tx -> {
+                    Set<String> eCommercePaymentTokens = tx.getPaymentNotices().stream()
+                            .map(p -> p.paymentToken().value()).collect(Collectors.toSet());
+                    Set<String> addUserReceiptRequestPaymentTokens = command.getData().addUserReceiptRequest()
+                            .getPayments().stream().map(AddUserReceiptRequestPaymentsInnerDto::getPaymentToken)
+                            .collect(Collectors.toSet());
+                    boolean isOk = eCommercePaymentTokens.size() == addUserReceiptRequestPaymentTokens.size()
+                            && eCommercePaymentTokens.containsAll(addUserReceiptRequestPaymentTokens);
+                    if (!isOk) {
+                        Optional<TransactionAuthorizationRequestData> optTxWithData = getTransactionAuthorizationRequestData(
+                                tx
+                        );
+                        Optional<WalletInfo> walletInfo = transactionsUtils.walletInfo(tx);
+                        return Mono.error(
+                                new InvalidRequestException(
+                                        "eCommerce and Nodo payment tokens mismatch detected!%ntransactionId: %s,%neCommerce payment tokens: %s%nNodo send payment result payment tokens: %s"
+                                                .formatted(
+                                                        tx.getTransactionId().value(),
+                                                        eCommercePaymentTokens,
+                                                        addUserReceiptRequestPaymentTokens
+                                                ),
+                                        tx.getTransactionId(),
+                                        optTxWithData.map(TransactionAuthorizationRequestData::getPspId).orElse(null),
+                                        optTxWithData.map(TransactionAuthorizationRequestData::getPaymentTypeCode)
+                                                .orElse(null),
+                                        tx.getClientId().name(),
+                                        walletInfo.isPresent(),
+                                        new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
+                                                command.getData().addUserReceiptRequest().getOutcome().getValue(),
+                                                Optional.empty()
+                                        ),
+                                        walletInfo.map(WalletInfo::getOnboardingType)
+                                                .orElse(WalletInfo.OnboardingType.STANDARD_ONBOARDING)
+                                )
+                        );
+                    }
+                    return Mono.just(true);
+                })
                 .flatMap(t -> {
                     if (t.getStatus() != TransactionStatusDto.CLOSED) {
                         TransactionClosureSyntheticEvent transactionClosureSyntheticEvent = new TransactionClosureSyntheticEvent(
@@ -197,6 +239,12 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                                 v.getEventCode()
                                                         )
                                                 )
+                                                .details(
+                                                        Map.of(
+                                                                "close_payment_outcome",
+                                                                v.getData().getResponseOutcome().toString()
+                                                        )
+                                                )
                                                 .logInfo(log, "Saved domain event")
                                 )
                                 .then(
@@ -209,38 +257,6 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                     return Mono.just(t);
                 })
                 .cast(it.pagopa.ecommerce.commons.domain.v2.TransactionClosed.class)
-                .filterWhen(tx -> {
-                    Set<String> eCommercePaymentTokens = tx.getPaymentNotices().stream()
-                            .map(p -> p.paymentToken().value()).collect(Collectors.toSet());
-                    Set<String> addUserReceiptRequestPaymentTokens = command.getData().addUserReceiptRequest()
-                            .getPayments().stream().map(AddUserReceiptRequestPaymentsInnerDto::getPaymentToken)
-                            .collect(Collectors.toSet());
-                    boolean isOk = eCommercePaymentTokens.size() == addUserReceiptRequestPaymentTokens.size()
-                            && eCommercePaymentTokens.containsAll(addUserReceiptRequestPaymentTokens);
-                    if (!isOk) {
-                        return Mono.error(
-                                new InvalidRequestException(
-                                        "eCommerce and Nodo payment tokens mismatch detected!%ntransactionId: %s,%neCommerce payment tokens: %s%nNodo send payment result payment tokens: %s"
-                                                .formatted(
-                                                        tx.getTransactionId().value(),
-                                                        eCommercePaymentTokens,
-                                                        addUserReceiptRequestPaymentTokens
-                                                ),
-                                        tx.getTransactionId(),
-                                        tx.getTransactionAuthorizationRequestData().getPspId(),
-                                        tx.getTransactionAuthorizationRequestData().getPaymentTypeCode(),
-                                        tx.getClientId().name(),
-                                        transactionsUtils.isWalletPayment(tx).orElseThrow(),
-                                        new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
-                                                command.getData().addUserReceiptRequest().getOutcome().getValue(),
-                                                Optional.empty()
-                                        )
-                                )
-                        );
-                    }
-                    return Mono.just(true);
-                })
-
                 .map(tx -> {
                     AddUserReceiptRequestDto addUserReceiptRequestDto = command.getData().addUserReceiptRequest();
                     String language = "it-IT"; // FIXME: Add language to AuthorizationRequestData
@@ -271,6 +287,12 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                             Map.of(
                                                                     LogTracingUtils.AttributeKeys.CTX_EVENT_CODE,
                                                                     e.getEventCode()
+                                                            )
+                                                    )
+                                                    .details(
+                                                            Map.of(
+                                                                    "send_payment_result_outcome",
+                                                                    e.getData().getResponseOutcome().toString()
                                                             )
                                                     )
                                                     .logInfo(log, "Saved domain event");
@@ -327,7 +349,8 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                                                     log,
                                                                                     "Event successfully sent to queue"
                                                                             );
-
+                                                                    Optional<WalletInfo> walletInfo = transactionsUtils
+                                                                            .walletInfo(transactionClosed);
                                                                     updateTransactionStatusTracerUtils
                                                                             .traceStatusUpdateOperation(
                                                                                     new UpdateTransactionStatusTracerUtils.SendPaymentResultNodoStatusUpdate(
@@ -342,16 +365,23 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                                                                                                     .getPaymentTypeCode(),
                                                                                             transactionClosed
                                                                                                     .getClientId(),
-                                                                                            transactionsUtils
-                                                                                                    .isWalletPayment(
-                                                                                                            transactionClosed
-                                                                                                    ).orElseThrow(),
+                                                                                            walletInfo.isPresent(),
                                                                                             new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                                                                                                     command.getData()
                                                                                                             .addUserReceiptRequest()
                                                                                                             .getOutcome()
                                                                                                             .getValue(),
                                                                                                     Optional.empty()
+                                                                                            ),
+                                                                                            walletInfo.map(
+                                                                                                    WalletInfo::getOnboardingType
+                                                                                            ).map(
+                                                                                                    it -> UpdateTransactionStatusTracerUtils.WalletOnboardingType
+                                                                                                            .valueOf(
+                                                                                                                    it.name()
+                                                                                                            )
+                                                                                            ).orElse(
+                                                                                                    UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING
                                                                                             )
                                                                                     )
                                                                             );
@@ -383,10 +413,27 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
 
     }
 
+    private Optional<TransactionAuthorizationRequestData> getTransactionAuthorizationRequestData(BaseTransactionWithPaymentToken tx) {
+        return Optional.of(tx)
+                .flatMap(t ->
+                        switch (t) {
+                            case BaseTransactionWithRequestedAuthorization transaction ->
+                                    Optional.of(transaction.getTransactionAuthorizationRequestData());
+                            case TransactionWithClosureError transaction -> transaction.transactionAtPreviousState()
+                                    .flatMap(trx -> trx.fold(
+                                            l -> Optional.empty(),
+                                            r -> Optional.of(r.getTransactionAuthorizationRequestData())
+                                    ));
+                            default -> Optional.empty();
+                        }
+                );
+    }
+
     private Mono<TransactionClosed> validateAndHandleTransactionClosure(
                                                                         BaseTransactionWithRequestedAuthorization tx,
                                                                         String outcome
     ) {
+        Optional<WalletInfo> walletInfo = transactionsUtils.walletInfo(tx);
         return Mono.error(
                 new ConflictStatusException(
                         tx.getTransactionId(),
@@ -395,11 +442,13 @@ public class TransactionRequestUserReceiptHandler extends TransactionRequestUser
                         tx.getTransactionAuthorizationRequestData()
                                 .getPaymentTypeCode(),
                         tx.getClientId().name(),
-                        transactionsUtils.isWalletPayment(tx).orElseThrow(),
+                        walletInfo.isPresent(),
                         new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
                                 outcome,
                                 Optional.empty()
-                        )
+                        ),
+                        walletInfo.map(WalletInfo::getOnboardingType)
+                                .orElse(WalletInfo.OnboardingType.STANDARD_ONBOARDING)
                 )
         );
     }
