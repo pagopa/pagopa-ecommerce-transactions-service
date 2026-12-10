@@ -10,51 +10,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
 @Component
 @Slf4j
 public class PaymentMethodsHandlerMapper {
-
-    private static final Map<String, String> PAYMENT_METHOD_MAPPING = Map.of(
-            "Carte",
-            "CARDS",
-            "Bancomat Pay",
-            "BANCOMATPAY",
-            "MyBank",
-            "MYBANK",
-            "PayPal",
-            "PAYPAL",
-            "Apple Pay",
-            "APPLEPAY",
-            "Satispay",
-            "SATISPAY",
-            "Google Pay",
-            "GOOGLEPAY"
-    );
-
-    private static final Map<String, String> PAYMENT_TYPE_CODE_TO_NPG = Map.of(
-            "CP",
-            "CARDS",
-            "BPAY",
-            "BANCOMATPAY",
-            "MYBK",
-            "MYBANK",
-            "PPAL",
-            "PAYPAL",
-            "APPL",
-            "APPLEPAY",
-            "SATY",
-            "SATISPAY",
-            "GOOG",
-            "GOOGLEPAY"
-    );
-
-    private static final Map<String, String> NPG_SERVICE_NAME_TO_PAYMENT_TYPE_CODE = PAYMENT_TYPE_CODE_TO_NPG
-            .entrySet()
-            .stream()
-            .collect(Collectors.toUnmodifiableMap(Map.Entry::getValue, Map.Entry::getKey));
 
     public it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeRequestDto toHandlerFeeRequest(
                                                                                                                  CalculateFeeRequestDto source
@@ -77,9 +36,7 @@ public class PaymentMethodsHandlerMapper {
                                                           it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto source
     ) {
         var response = new CalculateFeeResponseDto();
-        String paymentMethodName = mapPaymentTypeCodeToNpgServiceName(source.getPaymentTypeCode());
-
-        response.setPaymentMethodName(paymentMethodName);
+        response.setPaymentMethodName(source.getPaymentMethodName());
         response.setPaymentMethodDescription(source.getPaymentMethodDescription());
         response.setBelowThreshold(source.getBelowThreshold());
         response.setAsset(source.getAsset());
@@ -103,10 +60,6 @@ public class PaymentMethodsHandlerMapper {
         }
 
         return response;
-    }
-
-    public static String mapPaymentTypeCodeToNpgServiceName(String paymentTypeCode) {
-        return PAYMENT_TYPE_CODE_TO_NPG.getOrDefault(paymentTypeCode, paymentTypeCode);
     }
 
     private it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.PaymentNoticeDto mapPaymentNotice(
@@ -146,39 +99,10 @@ public class PaymentMethodsHandlerMapper {
         bundle.setIdChannel(source.getIdChannel());
         bundle.setIdPsp(source.getIdPsp());
         bundle.setOnUs(source.getOnUs());
-        bundle.setPaymentMethod(mapBundlePaymentMethodToPaymentTypeCode(source.getPaymentMethod()));
+        bundle.setPaymentMethod(source.getPaymentMethod());
         bundle.setTaxPayerFee(source.getTaxPayerFee());
         bundle.setTouchpoint(source.getTouchpoint());
         bundle.setPspBusinessName(source.getPspBusinessName());
         return bundle;
-    }
-
-    /**
-     * Converts the AFM payment method name returned by the handler (e.g., "Carte")
-     * into the corresponding payment type code expected by downstream services
-     * (e.g., "CP").
-     * <p>
-     * Downstream authorization flows require standardized type codes rather than
-     * localized AFM names or NPG service names. This method resolves the code via a
-     * two-step lookup (AFM name -> NPG service name -> payment type code) and falls
-     * back to the original value if no mapping is found.
-     *
-     * @param afmPaymentMethod the payment method name from AFM
-     * @return the corresponding payment type code, or the original value as
-     *         fallback
-     */
-    private String mapBundlePaymentMethodToPaymentTypeCode(String afmPaymentMethod) {
-        if (afmPaymentMethod == null) {
-            return null;
-        }
-        String npgServiceName = mapPaymentMethodName(afmPaymentMethod);
-        return NPG_SERVICE_NAME_TO_PAYMENT_TYPE_CODE.getOrDefault(npgServiceName, afmPaymentMethod);
-    }
-
-    private String mapPaymentMethodName(String afmPaymentMethod) {
-        if (afmPaymentMethod == null) {
-            return null;
-        }
-        return PAYMENT_METHOD_MAPPING.getOrDefault(afmPaymentMethod, afmPaymentMethod);
     }
 }

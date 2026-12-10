@@ -197,7 +197,7 @@ class EcommercePaymentMethodsHandlerClientTest {
                 .isAllCCP(false);
 
         it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto handlerResponse = new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto()
-                .paymentMethodName("Carte")
+                .paymentMethodName("CARDS")
                 .paymentMethodDescription("Carte di credito")
                 .paymentTypeCode("CP")
                 .paymentMethodStatus(
@@ -247,8 +247,7 @@ class EcommercePaymentMethodsHandlerClientTest {
 
         /* asserts */
         assertThat(result).isNotNull();
-        // paymentMethodName is derived from the AFM payment type code "CP" -> "CARDS",
-        // not from the localized paymentMethodName
+        // paymentMethodName is resolved by the handler and mapped as is
         assertThat(result.getPaymentMethodName()).isEqualTo("CARDS");
         assertThat(result.getPaymentMethodDescription()).isEqualTo("Carte di credito");
         assertThat(result.getAsset()).isEqualTo("asset-url");

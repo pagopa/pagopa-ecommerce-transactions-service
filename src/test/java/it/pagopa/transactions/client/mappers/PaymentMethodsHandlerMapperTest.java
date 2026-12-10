@@ -55,7 +55,7 @@ class PaymentMethodsHandlerMapperTest {
     @Test
     void shouldMapFromHandlerFeeResponse() {
         it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto handlerResponse = new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto()
-                .paymentMethodName("Carte")
+                .paymentMethodName("CARDS")
                 .paymentMethodDescription("Carte di credito")
                 .paymentTypeCode("CP")
                 .paymentMethodStatus(
@@ -85,8 +85,7 @@ class PaymentMethodsHandlerMapperTest {
 
         /* asserts */
         assertThat(result).isNotNull();
-        // paymentMethodName is derived from the AFM payment type code "CP" -> "CARDS",
-        // not from the localized paymentMethodName
+        // paymentMethodName is resolved by the handler and mapped as is
         assertThat(result.getPaymentMethodName()).isEqualTo("CARDS");
         assertThat(result.getPaymentMethodDescription()).isEqualTo("Carte di credito");
         assertThat(result.getAsset()).isEqualTo("asset-url");
@@ -97,11 +96,10 @@ class PaymentMethodsHandlerMapperTest {
     }
 
     @Test
-    void shouldFallBackToRawTypeCodeForApmNotInNpgMapping() {
+    void shouldMapPaymentMethodNameAsIsForApmNotInNpgMapping() {
         // RBPR (Conto BancoPosta) is an APM redirect type code not present in the NPG
-        // enum:
-        // mapPaymentTypeCodeToNpgServiceName must fall back to the raw code rather than
-        // failing.
+        // enum: the handler falls back to the localized AFM name, which must be
+        // forwarded untouched rather than failing.
         it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto handlerResponse = new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto()
                 .paymentMethodName("Conto BancoPosta")
                 .paymentMethodDescription("Conto BancoPosta")
@@ -127,7 +125,7 @@ class PaymentMethodsHandlerMapperTest {
 
         /* asserts */
         assertThat(result).isNotNull();
-        assertThat(result.getPaymentMethodName()).isEqualTo("RBPR");
+        assertThat(result.getPaymentMethodName()).isEqualTo("Conto BancoPosta");
         assertThat(result.getBundles().get(0).getPaymentMethod()).isEqualTo("RBPR");
     }
 
@@ -194,11 +192,12 @@ class PaymentMethodsHandlerMapperTest {
     }
 
     @Test
-    void shouldMapAfmPaymentMethodNameToNpgEnum() {
-        // Handler returns AFM-style payment method names; the bundle paymentMethod
-        // must be normalized to the payment type code expected downstream
+    void shouldForwardBundlePaymentMethodAsIs() {
+        // The handler already returns the payment type code in the bundle paymentMethod
+        // (AFM value, or the payment method type code when AFM leaves it unset): the
+        // mapper must not convert it
         it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto handlerResponse = new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.CalculateFeeResponseDto()
-                .paymentMethodName("test")
+                .paymentMethodName("CARDS")
                 .paymentMethodDescription("desc")
                 .paymentTypeCode("CP")
                 .paymentMethodStatus(
@@ -209,22 +208,18 @@ class PaymentMethodsHandlerMapperTest {
                         List.of(
                                 new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.BundleDto()
                                         .idPsp("psp1")
-                                        .paymentMethod("Carte")
+                                        .paymentMethod("CP")
                                         .taxPayerFee(100L),
                                 new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.BundleDto()
                                         .idPsp("psp2")
-                                        .paymentMethod("Bancomat Pay")
+                                        .paymentMethod("BPAY")
                                         .taxPayerFee(50L),
                                 new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.BundleDto()
                                         .idPsp("psp3")
-                                        .paymentMethod("PayPal")
+                                        .paymentMethod("RBPR")
                                         .taxPayerFee(75L),
                                 new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.BundleDto()
                                         .idPsp("psp4")
-                                        .paymentMethod("UNKNOWN_METHOD")
-                                        .taxPayerFee(200L),
-                                new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.BundleDto()
-                                        .idPsp("psp5")
                                         .paymentMethod(null)
                                         .taxPayerFee(0L)
                         )
@@ -233,30 +228,12 @@ class PaymentMethodsHandlerMapperTest {
         /* test */
         CalculateFeeResponseDto result = mapper.fromHandlerFeeResponse(handlerResponse);
 
-        /* asserts: AFM name -> NPG service name -> payment type code */
+        /* asserts */
         assertThat(result).isNotNull();
-        assertThat(result.getBundles()).hasSize(5);
-        assertThat(result.getBundles().get(0).getPaymentMethod()).isEqualTo("CP"); // Carte
-        assertThat(result.getBundles().get(1).getPaymentMethod()).isEqualTo("BPAY"); // Bancomat Pay
-        assertThat(result.getBundles().get(2).getPaymentMethod()).isEqualTo("PPAL"); // PayPal
-        assertThat(result.getBundles().get(3).getPaymentMethod()).isEqualTo("UNKNOWN_METHOD"); // fallback
-        assertThat(result.getBundles().get(4).getPaymentMethod()).isNull(); // null stays null
-    }
-
-    @Test
-    void shouldMapPaymentTypeCodeToNpgServiceName() {
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("CP")).isEqualTo("CARDS");
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("BPAY"))
-                .isEqualTo("BANCOMATPAY");
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("MYBK")).isEqualTo("MYBANK");
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("PPAL")).isEqualTo("PAYPAL");
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("APPL"))
-                .isEqualTo("APPLEPAY");
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("SATY"))
-                .isEqualTo("SATISPAY");
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("GOOG"))
-                .isEqualTo("GOOGLEPAY");
-        assertThat(PaymentMethodsHandlerMapper.mapPaymentTypeCodeToNpgServiceName("UNKNOWN"))
-                .isEqualTo("UNKNOWN");
+        assertThat(result.getBundles()).hasSize(4);
+        assertThat(result.getBundles().get(0).getPaymentMethod()).isEqualTo("CP");
+        assertThat(result.getBundles().get(1).getPaymentMethod()).isEqualTo("BPAY");
+        assertThat(result.getBundles().get(2).getPaymentMethod()).isEqualTo("RBPR"); // APM not in NPG
+        assertThat(result.getBundles().get(3).getPaymentMethod()).isNull();
     }
 }
