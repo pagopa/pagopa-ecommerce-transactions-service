@@ -26,6 +26,8 @@ import java.util.Objects;
 @Slf4j
 public class EcommercePaymentMethodsHandlerClient {
 
+    private static final String PAYMENT_METHOD_ID_LOG_KEY = "payment_method_id";
+
     private final PaymentMethodsHandlerApi ecommercePaymentMethodsHandlerWebClientV1;
     private final PaymentMethodsHandlerMapper mapper;
 
@@ -120,14 +122,14 @@ public class EcommercePaymentMethodsHandlerClient {
                                 .success()
                                 .details(
                                         Map.of(
-                                                "payment_method_id",
-                                                Objects.toString(paymentMethodId),
+                                                PAYMENT_METHOD_ID_LOG_KEY,
+                                                paymentMethodId,
                                                 "psp_ids",
                                                 Objects.toString(calculateFeeRequestDto.getIdPspList()),
                                                 "is_all_ccp",
                                                 Objects.toString(calculateFeeRequestDto.getIsAllCCP()),
                                                 "touchpoint",
-                                                Objects.toString(calculateFeeRequestDto.getTouchpoint())
+                                                calculateFeeRequestDto.getTouchpoint()
                                         )
                                 )
                                 .attributes(logAttributes(xClientId, null))
@@ -163,7 +165,7 @@ public class EcommercePaymentMethodsHandlerClient {
         LogTracingUtils.loggerTracingUtils()
                 .dependency(LogTracingUtils.PAYMENT_METHODS_HANDLER_DEPENDENCY)
                 .success()
-                .details(Map.of("payment_method_id", Objects.toString(paymentMethodId)))
+                .details(Map.of(PAYMENT_METHOD_ID_LOG_KEY, paymentMethodId))
                 .attributes(logAttributes(xClientId, orderId))
                 .logInfo(log, message);
     }
@@ -183,8 +185,8 @@ public class EcommercePaymentMethodsHandlerClient {
                                 Objects.toString(e.getStatusCode()),
                                 "response_body",
                                 e.getResponseBodyAsString(),
-                                "payment_method_id",
-                                Objects.toString(paymentMethodId)
+                                PAYMENT_METHOD_ID_LOG_KEY,
+                                paymentMethodId
                         )
                 )
                 .attributes(logAttributes(xClientId, orderId))
