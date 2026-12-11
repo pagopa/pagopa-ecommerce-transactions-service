@@ -20,6 +20,7 @@ import it.pagopa.transactions.client.*;
 import it.pagopa.transactions.exceptions.InvalidRequestException;
 import it.pagopa.transactions.exceptions.PaymentMethodNotFoundException;
 import it.pagopa.transactions.exceptions.TransactionNotFoundException;
+import it.pagopa.transactions.exceptions.UnsatisfiablePspRequestException;
 import it.pagopa.transactions.repositories.TransactionsEventStoreRepository;
 import it.pagopa.transactions.repositories.TransactionsViewRepository;
 import it.pagopa.transactions.utils.*;
@@ -614,6 +615,153 @@ class TransactionServiceTests {
         verify(ecommercePaymentMethodsClient, times(1))
                 .retrieveCardData("paymentInstrumentId", "orderId");
         verify(ecommercePaymentMethodsHandlerClient, times(0)).retrieveCardData(any(), any(), any());
+    }
+
+    @Test
+    void shouldCalculateFeesWithPaymentMethodsHandlerWhenHandlerEnabled() {
+        TransactionsService transactionsServiceV1paymentMethodHandlerEnabled = new TransactionsService(
+                null, // requestAuthHandlerV2,
+                transactionUpdateAuthorizationHandlerV2,
+                null, // transactionSendClosureRequestHandler,
+                null, // transactionRequestUserReceiptHandlerV2,
+                transactionCancelHandlerV2,
+                null, // authorizationProjectionHandlerV2,
+                authorizationUpdateProjectionHandlerV2,
+                closureRequestedProjectionHandler,
+                cancellationRequestProjectionHandlerV2,
+                transactionUserReceiptProjectionHandlerV2,
+                repository,
+                ecommercePaymentMethodsClient,
+                ecommercePaymentMethodsHandlerClient,
+                walletClient,
+                transactionsUtils,
+                transactionsEventStoreRepository,
+                null, // reactivePaymentRequestInfoRedisTemplateWrapper,
+                updateTransactionStatusTracerUtils,
+                new HashMap<>(),
+                new HashSet<>(),
+                new HashSet<>(),
+                true,
+                openTelemetryUtils
+        );
+
+        RequestAuthorizationRequestDto authorizationRequest = apmAuthorizationRequest();
+
+        /* preconditions */
+
+        when(ecommercePaymentMethodsHandlerClient.getPaymentMethod(any(), any()))
+                .thenReturn(
+                        Mono.just(
+                                new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.PaymentMethodResponseDto()
+                                        .name(Map.of("IT", "PayPal"))
+                        )
+                );
+        // no bundle matches the requested PSP: the flow stops right after the fee
+        // calculation with an UnsatisfiablePspRequestException
+        when(ecommercePaymentMethodsHandlerClient.calculateFee(any(), any(), any(), any(), any()))
+                .thenReturn(
+                        Mono.just(
+                                new it.pagopa.generated.ecommerce.paymentmethods.v2.dto.CalculateFeeResponseDto()
+                                        .bundles(List.of())
+                        )
+                );
+        when(transactionsEventStoreRepository.findByTransactionIdOrderByCreationDateAsc(any()))
+                .thenReturn(Flux.just(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.transactionActivateEvent()));
+
+        /* test */
+
+        StepVerifier.create(
+                transactionsServiceV1paymentMethodHandlerEnabled
+                        .requestTransactionAuthorization(
+                                TRANSACTION_ID,
+                                UUID.fromString(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.USER_ID),
+                                null,
+                                null,
+                                authorizationRequest
+                        )
+        )
+                .expectError(UnsatisfiablePspRequestException.class)
+                .verify();
+
+        // verify the fees were calculated by the handler (and not by the legacy
+        // client) with the expected request
+        org.mockito.ArgumentCaptor<it.pagopa.generated.ecommerce.paymentmethods.v2.dto.CalculateFeeRequestDto> feeRequestCaptor = org.mockito.ArgumentCaptor
+                .forClass(it.pagopa.generated.ecommerce.paymentmethods.v2.dto.CalculateFeeRequestDto.class);
+        verify(ecommercePaymentMethodsHandlerClient, times(1)).calculateFee(
+                eq("paymentInstrumentId"),
+                feeRequestCaptor.capture(),
+                eq(Integer.MAX_VALUE),
+                any(),
+                eq("IT")
+        );
+        assertEquals(List.of("PSP_CODE"), feeRequestCaptor.getValue().getIdPspList());
+        verify(ecommercePaymentMethodsClient, times(0)).calculateFee(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldCalculateFeesWithLegacyClientWhenHandlerDisabled() {
+        RequestAuthorizationRequestDto authorizationRequest = apmAuthorizationRequest();
+
+        /* preconditions */
+
+        when(ecommercePaymentMethodsClient.getPaymentMethod(any(), any()))
+                .thenReturn(
+                        Mono.just(
+                                new it.pagopa.generated.ecommerce.paymentmethods.v1.dto.PaymentMethodResponseDto()
+                                        .name("PAYPAL")
+                        )
+                );
+        // no bundle matches the requested PSP: the flow stops right after the fee
+        // calculation with an UnsatisfiablePspRequestException
+        when(ecommercePaymentMethodsClient.calculateFee(any(), any(), any(), any()))
+                .thenReturn(
+                        Mono.just(
+                                new it.pagopa.generated.ecommerce.paymentmethods.v2.dto.CalculateFeeResponseDto()
+                                        .bundles(List.of())
+                        )
+                );
+        when(transactionsEventStoreRepository.findByTransactionIdOrderByCreationDateAsc(any()))
+                .thenReturn(Flux.just(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.transactionActivateEvent()));
+
+        /* test */
+
+        StepVerifier.create(
+                transactionsServiceV1
+                        .requestTransactionAuthorization(
+                                TRANSACTION_ID,
+                                UUID.fromString(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.USER_ID),
+                                null,
+                                null,
+                                authorizationRequest
+                        )
+        )
+                .expectError(UnsatisfiablePspRequestException.class)
+                .verify();
+
+        // verify the fees were calculated by the legacy client (and not by the
+        // handler)
+        verify(ecommercePaymentMethodsClient, times(1)).calculateFee(
+                eq("paymentInstrumentId"),
+                eq(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.TRANSACTION_ID),
+                any(),
+                eq(Integer.MAX_VALUE)
+        );
+        verify(ecommercePaymentMethodsHandlerClient, times(0)).calculateFee(any(), any(), any(), any(), any());
+    }
+
+    private RequestAuthorizationRequestDto apmAuthorizationRequest() {
+        Transaction transaction = TransactionTestUtils.transactionDocument(
+                it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto.ACTIVATED,
+                ZonedDateTime.now()
+        );
+        return new RequestAuthorizationRequestDto()
+                .amount(transaction.getPaymentNotices().stream().mapToLong(PaymentNotice::getAmount).sum())
+                .paymentInstrumentId("paymentInstrumentId")
+                .language(RequestAuthorizationRequestDto.LanguageEnum.IT)
+                .fee(0)
+                .pspId("PSP_CODE")
+                .isAllCCP(false)
+                .details(new ApmAuthRequestDetailsDto().detailType("apm"));
     }
 
     @Test
