@@ -7,6 +7,7 @@ import it.pagopa.ecommerce.commons.documents.PaymentTransferInformation;
 import it.pagopa.ecommerce.commons.documents.v1.Transaction;
 import it.pagopa.ecommerce.commons.documents.v1.TransactionUserReceiptData;
 import it.pagopa.ecommerce.commons.documents.v2.ClosureErrorData;
+import it.pagopa.ecommerce.commons.documents.v2.ErrorType;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.queues.TracingUtils;
 import it.pagopa.ecommerce.commons.redis.reactivetemplatewrappers.ReactiveExclusiveLockDocumentWrapper;
@@ -27,7 +28,6 @@ import it.pagopa.transactions.utils.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -2591,7 +2591,7 @@ class TransactionServiceTests {
         transaction.setUserId(null);
         ClosureErrorData closureErrorData = new ClosureErrorData();
         closureErrorData.setErrorDescription("errorDescription");
-        closureErrorData.setErrorType(ClosureErrorData.ErrorType.KO_RESPONSE_RECEIVED);
+        closureErrorData.setErrorType(ErrorType.KO_RESPONSE_RECEIVED);
         closureErrorData.setHttpErrorCode(HttpStatus.BAD_REQUEST); // 4xx
         transaction.setClosureErrorData(closureErrorData);
         TransactionOutcomeInfoDto expected = new TransactionOutcomeInfoDto()
@@ -2667,7 +2667,7 @@ class TransactionServiceTests {
         transaction.setUserId(null);
         ClosureErrorData closureErrorData = new ClosureErrorData();
         closureErrorData.setErrorDescription("errorDescription");
-        closureErrorData.setErrorType(ClosureErrorData.ErrorType.KO_RESPONSE_RECEIVED);
+        closureErrorData.setErrorType(ErrorType.KO_RESPONSE_RECEIVED);
         closureErrorData.setHttpErrorCode(HttpStatus.UNPROCESSABLE_ENTITY); // 4xx
         transaction.setClosureErrorData(closureErrorData);
         TransactionOutcomeInfoDto expected = new TransactionOutcomeInfoDto()
@@ -2710,7 +2710,7 @@ class TransactionServiceTests {
         transaction.setUserId(null);
         ClosureErrorData closureErrorData = new ClosureErrorData();
         closureErrorData.setErrorDescription("errorDescription");
-        closureErrorData.setErrorType(ClosureErrorData.ErrorType.KO_RESPONSE_RECEIVED);
+        closureErrorData.setErrorType(ErrorType.KO_RESPONSE_RECEIVED);
         closureErrorData.setHttpErrorCode(HttpStatus.BAD_GATEWAY); // 4xx
         transaction.setClosureErrorData(closureErrorData);
         TransactionOutcomeInfoDto expected = new TransactionOutcomeInfoDto()

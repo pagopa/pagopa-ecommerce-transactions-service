@@ -1,5 +1,6 @@
 package it.pagopa.transactions.exceptions;
 
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
 
@@ -13,6 +14,7 @@ public class InvalidRequestException extends RuntimeException implements Transac
     private final String clientId;
     private final Boolean walletPayment;
     private final UpdateTransactionStatusTracerUtils.GatewayOutcomeResult gatewayOutcomeResult;
+    private final WalletInfo.OnboardingType onboardingType;
 
     public InvalidRequestException(String message) {
         super(message);
@@ -22,6 +24,7 @@ public class InvalidRequestException extends RuntimeException implements Transac
         this.clientId = null;
         this.walletPayment = null;
         this.gatewayOutcomeResult = null;
+        this.onboardingType = null;
     }
 
     public InvalidRequestException(
@@ -35,6 +38,7 @@ public class InvalidRequestException extends RuntimeException implements Transac
         this.clientId = null;
         this.walletPayment = null;
         this.gatewayOutcomeResult = null;
+        this.onboardingType = null;
     }
 
     public InvalidRequestException(
@@ -44,7 +48,8 @@ public class InvalidRequestException extends RuntimeException implements Transac
             String paymentTypeCode,
             String clientId,
             Boolean walletPayment,
-            UpdateTransactionStatusTracerUtils.GatewayOutcomeResult gatewayOutcomeResult
+            UpdateTransactionStatusTracerUtils.GatewayOutcomeResult gatewayOutcomeResult,
+            WalletInfo.OnboardingType onboardingType
     ) {
         super(message);
         this.transactionId = transactionId;
@@ -53,6 +58,7 @@ public class InvalidRequestException extends RuntimeException implements Transac
         this.clientId = clientId;
         this.walletPayment = walletPayment;
         this.gatewayOutcomeResult = gatewayOutcomeResult;
+        this.onboardingType = onboardingType;
     }
 
     @Override
@@ -83,5 +89,10 @@ public class InvalidRequestException extends RuntimeException implements Transac
     @Override
     public Optional<UpdateTransactionStatusTracerUtils.GatewayOutcomeResult> gatewayOutcomeResult() {
         return Optional.ofNullable(gatewayOutcomeResult);
+    }
+
+    @Override
+    public Optional<WalletInfo.OnboardingType> onboardingType() {
+        return Optional.ofNullable(onboardingType);
     }
 }

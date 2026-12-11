@@ -1,6 +1,7 @@
 package it.pagopa.transactions.controllers.v1;
 
 import it.pagopa.ecommerce.commons.documents.v2.Transaction;
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
 
@@ -13,6 +14,7 @@ public record SendPaymentResultOutcomeInfo(
         Optional<String> paymentTypeCode,
         Optional<Transaction.ClientId> clientId,
         Optional<Boolean> walletPayment,
-        Optional<UpdateTransactionStatusTracerUtils.GatewayOutcomeResult> gatewayOutcomeResult
+        Optional<UpdateTransactionStatusTracerUtils.GatewayOutcomeResult> gatewayOutcomeResult,
+        Optional<WalletInfo.OnboardingType> onboardingType
 ) {
 }

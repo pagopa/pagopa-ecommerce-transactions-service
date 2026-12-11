@@ -1,5 +1,6 @@
 package it.pagopa.transactions.exceptions;
 
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
 
@@ -18,5 +19,7 @@ public interface TransactionContext {
     Optional<Boolean> walletPayment();
 
     Optional<UpdateTransactionStatusTracerUtils.GatewayOutcomeResult> gatewayOutcomeResult();
+
+    Optional<WalletInfo.OnboardingType> onboardingType();
 
 }

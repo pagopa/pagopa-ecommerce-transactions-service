@@ -6,9 +6,11 @@ import io.opentelemetry.api.common.Attributes;
 import it.pagopa.ecommerce.commons.documents.BaseTransactionEvent;
 import it.pagopa.ecommerce.commons.documents.BaseTransactionView;
 import it.pagopa.ecommerce.commons.documents.v2.*;
-import it.pagopa.ecommerce.commons.documents.v2.Transaction;
+import it.pagopa.ecommerce.commons.documents.v2.authorization.WalletInfo;
 import it.pagopa.ecommerce.commons.domain.v1.TransactionEventCode;
-import it.pagopa.ecommerce.commons.domain.v2.*;
+import it.pagopa.ecommerce.commons.domain.v2.PaymentNotice;
+import it.pagopa.ecommerce.commons.domain.v2.PaymentTransferInfo;
+import it.pagopa.ecommerce.commons.domain.v2.TransactionId;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransaction;
 import it.pagopa.ecommerce.commons.domain.v2.pojos.BaseTransactionWithPaymentToken;
 import it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto;
@@ -30,7 +32,9 @@ import it.pagopa.transactions.exceptions.*;
 import it.pagopa.transactions.projections.handlers.v2.*;
 import it.pagopa.transactions.repositories.TransactionsEventStoreRepository;
 import it.pagopa.transactions.repositories.TransactionsViewRepository;
-import it.pagopa.transactions.utils.*;
+import it.pagopa.transactions.utils.PaymentSessionData;
+import it.pagopa.transactions.utils.SpanLabelOpenTelemetry;
+import it.pagopa.transactions.utils.TransactionsUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -1032,16 +1036,17 @@ public class TransactionsService {
                 .onErrorResume(ClassCastException.class, e -> Mono.empty());
 
 
-        Mono<Tuple4<String, String, Transaction.ClientId, Boolean>> txData = transactionV2.map(Tuple2::getT1)
+        Mono<Tuple4<String, String, Transaction.ClientId, Optional<WalletInfo>>> txData = transactionV2.map(Tuple2::getT1)
                 .map(t -> Tuples.of(
-                        transactionsUtils.getPspId(t).orElseThrow(),
-                        transactionsUtils.getPaymentMethodTypeCode(t).orElseThrow(),
-                        t.getClientId(),
-                        transactionsUtils.isWalletPayment(t).orElseThrow())
+                                transactionsUtils.getPspId(t).orElseThrow(),
+                                transactionsUtils.getPaymentMethodTypeCode(t).orElseThrow(),
+                                t.getClientId(),
+                                transactionsUtils.walletInfo(t)
+                        )
                 );
 
         Mono<Tuple2<UpdateTransactionStatusTracerUtils.UpdateTransactionTrigger, UpdateTransactionStatusTracerUtils.PaymentGatewayStatusUpdateContext>> authUpdateContext = txData
-                .map(TupleUtils.function((pspId, paymentMethodTypeCode, clientId, isWalletPayment) -> switch (updateAuthorizationRequestDto.getOutcomeGateway()) {
+                .map(TupleUtils.function((pspId, paymentMethodTypeCode, clientId, walletInfo) -> switch (updateAuthorizationRequestDto.getOutcomeGateway()) {
                     case it.pagopa.generated.transactions.v2.server.model.OutcomeNpgGatewayDto outcome -> Tuples.of(
                             UpdateTransactionStatusTracerUtils.UpdateTransactionTrigger.NPG,
                             new UpdateTransactionStatusTracerUtils.PaymentGatewayStatusUpdateContext(
@@ -1052,22 +1057,25 @@ public class TransactionsService {
                                     ),
                                     paymentMethodTypeCode,
                                     clientId,
-                                    isWalletPayment
+                                    walletInfo.isPresent(),
+                                    walletInfo.map(WalletInfo::getOnboardingType).map(it -> UpdateTransactionStatusTracerUtils.WalletOnboardingType.valueOf(it.name())).orElse(UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING)
                             )
                     );
-                    case it.pagopa.generated.transactions.v2.server.model.OutcomeRedirectGatewayDto outcome -> Tuples.of(
-                            UpdateTransactionStatusTracerUtils.UpdateTransactionTrigger.REDIRECT,
-                            new UpdateTransactionStatusTracerUtils.PaymentGatewayStatusUpdateContext(
-                                    pspId,
-                                    new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
-                                            outcome.getOutcome().toString(),
-                                            Optional.ofNullable(outcome.getErrorCode())
-                                    ),
-                                    paymentMethodTypeCode,
-                                    clientId,
-                                    isWalletPayment
-                            )
-                    );
+                    case it.pagopa.generated.transactions.v2.server.model.OutcomeRedirectGatewayDto outcome ->
+                            Tuples.of(
+                                    UpdateTransactionStatusTracerUtils.UpdateTransactionTrigger.REDIRECT,
+                                    new UpdateTransactionStatusTracerUtils.PaymentGatewayStatusUpdateContext(
+                                            pspId,
+                                            new UpdateTransactionStatusTracerUtils.GatewayOutcomeResult(
+                                                    outcome.getOutcome().toString(),
+                                                    Optional.ofNullable(outcome.getErrorCode())
+                                            ),
+                                            paymentMethodTypeCode,
+                                            clientId,
+                                            walletInfo.isPresent(),
+                                            walletInfo.map(WalletInfo::getOnboardingType).map(it -> UpdateTransactionStatusTracerUtils.WalletOnboardingType.valueOf(it.name())).orElse(UpdateTransactionStatusTracerUtils.WalletOnboardingType.STANDARD_ONBOARDING)
+                                    )
+                            );
                     default ->
                             throw new InvalidRequestException("Input outcomeGateway not map to any trigger: [%s]".formatted(updateAuthorizationRequestDto.getOutcomeGateway()));
                 }));
@@ -1341,12 +1349,11 @@ public class TransactionsService {
 
     private Mono<PaymentSessionData> retrieveInformationFromAuthorizationRequest(RequestAuthorizationRequestDto requestAuthorizationRequestDto, String clientId) {
         return switch (requestAuthorizationRequestDto.getDetails()) {
-            case CardsAuthRequestDetailsDto cards ->
-                    ecommercePaymentMethodsHandlerEnabled
-                            ? ecommercePaymentMethodsHandlerClient.retrieveCardData(requestAuthorizationRequestDto.getPaymentInstrumentId(), cards.getOrderId(), clientId)
-                                    .map(response -> PaymentSessionData.create(response.getBin(), response.getSessionId(), response.getBrand(), null, null))
-                            : ecommercePaymentMethodsClient.retrieveCardData(requestAuthorizationRequestDto.getPaymentInstrumentId(), cards.getOrderId())
-                                    .map(response -> PaymentSessionData.create(response.getBin(), response.getSessionId(), response.getBrand(), null, null));
+            case CardsAuthRequestDetailsDto cards -> ecommercePaymentMethodsHandlerEnabled
+                    ? ecommercePaymentMethodsHandlerClient.retrieveCardData(requestAuthorizationRequestDto.getPaymentInstrumentId(), cards.getOrderId(), clientId)
+                    .map(response -> PaymentSessionData.create(response.getBin(), response.getSessionId(), response.getBrand(), null, null))
+                    : ecommercePaymentMethodsClient.retrieveCardData(requestAuthorizationRequestDto.getPaymentInstrumentId(), cards.getOrderId())
+                    .map(response -> PaymentSessionData.create(response.getBin(), response.getSessionId(), response.getBrand(), null, null));
             case WalletAuthRequestDetailsDto wallet -> walletClient
                     .getWalletInfo(wallet.getWalletId())
                     .map(walletAuthDataDto -> {
