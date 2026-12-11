@@ -309,11 +309,11 @@
       "sha256": "T-tKHPs6GEvPXxmeIJk13plEsYto0MD0PmBqrJ3lH78="
     },
     {
-      "id": "it.pagopa:pagopa-ecommerce-commons:jar:3.14.0",
+      "id": "it.pagopa:pagopa-ecommerce-commons:jar:3.15.1",
       "artifactId": "pagopa-ecommerce-commons",
       "groupId": "it.pagopa",
-      "version": "3.14.0",
-      "sha256": "y4ZFNuTtJdyLDEVzOsa17DU5aBwWF3MfUCrwpm89imM="
+      "version": "3.15.1",
+      "sha256": "XbwDwdu5UHm52KIobvf73u5jAqdqekTTZE20eeI9xiQ="
     },
     {
       "id": "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:jar:2.18.3",
@@ -1688,11 +1688,11 @@
       "sha256": "deQif7fcX5fD1Gic0cJDn02wvRjOovokLEZWzZPFmao="
     },
     {
-      "id": "it.pagopa:pagopa-ecommerce-commons:test-jar:tests:3.14.0",
+      "id": "it.pagopa:pagopa-ecommerce-commons:test-jar:tests:3.15.1",
       "artifactId": "pagopa-ecommerce-commons",
       "groupId": "it.pagopa",
-      "version": "3.14.0",
-      "sha256": "Ayk73_xNAUuaIzVV0O36Im5zYFbQTWEfAF_wqdHEFNk="
+      "version": "3.15.1",
+      "sha256": "GLgWFjq-pTy1C7XoKUO2I3Ze-U-tcu-lbBqhCt4w2zs="
     },
     {
       "id": "io.netty:netty-resolver-dns-native-macos:jar:osx-aarch_64:4.1.119.Final",
