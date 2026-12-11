@@ -8,6 +8,7 @@ import it.pagopa.generated.ecommerce.paymentmethodshandler.v1.api.PaymentMethods
 import it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.PatchSessionRequestDto;
 import it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.PaymentMethodResponseDto;
 import it.pagopa.generated.ecommerce.paymentmethodshandler.v1.dto.SessionPaymentMethodResponseDto;
+import it.pagopa.transactions.client.mappers.PaymentMethodsHandlerMapper;
 import it.pagopa.transactions.exceptions.InvalidRequestException;
 import it.pagopa.transactions.exceptions.PaymentMethodNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -25,15 +26,20 @@ import java.util.Objects;
 @Slf4j
 public class EcommercePaymentMethodsHandlerClient {
 
+    private static final String PAYMENT_METHOD_ID_LOG_KEY = "payment_method_id";
+
     private final PaymentMethodsHandlerApi ecommercePaymentMethodsHandlerWebClientV1;
+    private final PaymentMethodsHandlerMapper mapper;
 
     @Autowired
     public EcommercePaymentMethodsHandlerClient(
             @Qualifier(
                 "ecommercePaymentMethodHandlerWebClientV1"
-            ) PaymentMethodsHandlerApi ecommercePaymentMethodsHandlerWebClientV1
+            ) PaymentMethodsHandlerApi ecommercePaymentMethodsHandlerWebClientV1,
+            PaymentMethodsHandlerMapper mapper
     ) {
         this.ecommercePaymentMethodsHandlerWebClientV1 = ecommercePaymentMethodsHandlerWebClientV1;
+        this.mapper = mapper;
     }
 
     public Mono<PaymentMethodResponseDto> getPaymentMethod(
@@ -93,6 +99,52 @@ public class EcommercePaymentMethodsHandlerClient {
                 .onErrorMap(err -> new InvalidRequestException("Error while invoke method update session"));
     }
 
+    public Mono<CalculateFeeResponseDto> calculateFee(
+                                                      String paymentMethodId,
+                                                      CalculateFeeRequestDto calculateFeeRequestDto,
+                                                      Integer maxOccurrences,
+                                                      String xClientId,
+                                                      String language
+    ) {
+        String clientId = resolveSupportedClientId(xClientId);
+        var handlerRequest = mapper.toHandlerFeeRequest(calculateFeeRequestDto);
+
+        return ecommercePaymentMethodsHandlerWebClientV1.calculateFees(
+                paymentMethodId,
+                clientId,
+                handlerRequest,
+                maxOccurrences,
+                language != null ? language : "IT"
+        )
+                .doOnNext(
+                        v -> LogTracingUtils.loggerTracingUtils()
+                                .dependency(LogTracingUtils.PAYMENT_METHODS_HANDLER_DEPENDENCY)
+                                .success()
+                                .details(
+                                        Map.of(
+                                                PAYMENT_METHOD_ID_LOG_KEY,
+                                                paymentMethodId,
+                                                "psp_ids",
+                                                Objects.toString(calculateFeeRequestDto.getIdPspList()),
+                                                "is_all_ccp",
+                                                Objects.toString(calculateFeeRequestDto.getIsAllCCP()),
+                                                "touchpoint",
+                                                calculateFeeRequestDto.getTouchpoint()
+                                        )
+                                )
+                                .attributes(logAttributes(xClientId, null))
+                                .logInfo(log, "Retrieved calculated fees")
+                )
+                .map(mapper::fromHandlerFeeResponse)
+                .doOnError(
+                        WebClientResponseException.class,
+                        e -> logWebClientException(e, paymentMethodId, xClientId, null)
+                )
+                .onErrorMap(
+                        err -> new InvalidRequestException("Error while invoke method for read psp list from handler")
+                );
+    }
+
     /**
      * The payment-methods-handler only supports CHECKOUT_CART, CHECKOUT, and IO.
      * Maps WISP_REDIRECT to CHECKOUT_CART.
@@ -113,7 +165,7 @@ public class EcommercePaymentMethodsHandlerClient {
         LogTracingUtils.loggerTracingUtils()
                 .dependency(LogTracingUtils.PAYMENT_METHODS_HANDLER_DEPENDENCY)
                 .success()
-                .details(Map.of("payment_method_id", Objects.toString(paymentMethodId)))
+                .details(Map.of(PAYMENT_METHOD_ID_LOG_KEY, paymentMethodId))
                 .attributes(logAttributes(xClientId, orderId))
                 .logInfo(log, message);
     }
@@ -133,8 +185,8 @@ public class EcommercePaymentMethodsHandlerClient {
                                 Objects.toString(e.getStatusCode()),
                                 "response_body",
                                 e.getResponseBodyAsString(),
-                                "payment_method_id",
-                                Objects.toString(paymentMethodId)
+                                PAYMENT_METHOD_ID_LOG_KEY,
+                                paymentMethodId
                         )
                 )
                 .attributes(logAttributes(xClientId, orderId))
