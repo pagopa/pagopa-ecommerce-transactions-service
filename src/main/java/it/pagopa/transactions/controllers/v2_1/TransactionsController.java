@@ -8,6 +8,7 @@ import it.pagopa.ecommerce.commons.utils.OpenTelemetryUtils;
 import it.pagopa.generated.transactions.server.model.TransactionInfoDto;
 import it.pagopa.generated.transactions.v2_1.server.api.V21Api;
 import it.pagopa.generated.transactions.v2_1.server.model.*;
+import it.pagopa.transactions.configurations.WebClientTransport;
 import it.pagopa.transactions.exceptions.*;
 import it.pagopa.transactions.services.v2_1.TransactionsService;
 import it.pagopa.transactions.utils.SpanLabelOpenTelemetry;
@@ -54,6 +55,7 @@ public class TransactionsController implements V21Api {
     private String primaryKey;
 
     private static final String BAD_GATEWAY_DESC = "Bad gateway";
+    private static final Duration WARMUP_TIMEOUT = Duration.ofSeconds(30);
 
     @Override
     public Mono<ResponseEntity<NewTransactionResponseDto>> newTransaction(
@@ -391,31 +393,34 @@ public class TransactionsController implements V21Api {
 
     @Warmup
     public void postNewTransactionWarmupMethod() {
+        int timeoutMillis = Math.toIntExact(WARMUP_TIMEOUT.toMillis());
+        WebClient warmupClient = WebClient.builder()
+                .baseUrl("http://localhost:8080")
+                .clientConnector(WebClientTransport.connector(timeoutMillis, timeoutMillis))
+                .build();
         IntStream.range(0, 3).forEach(
                 idx -> {
-                    NewTransactionResponseDto newTransactionResponseDto = WebClient
-                            .create()
+                    NewTransactionResponseDto newTransactionResponseDto = warmupClient
                             .post()
-                            .uri("http://localhost:8080/v2.1/transactions")
+                            .uri("/v2.1/transactions")
                             .header("X-Client-Id", NewTransactionResponseDto.ClientIdEnum.CHECKOUT.toString())
                             .header("x-correlation-id", UUID.randomUUID().toString())
                             .header("x-api-key", primaryKey)
                             .bodyValue(transactionsUtils.buildWarmupRequestV2_1())
                             .retrieve()
                             .bodyToMono(NewTransactionResponseDto.class)
-                            .block(Duration.ofSeconds(30));
-                    WebClient
-                            .create()
+                            .block(WARMUP_TIMEOUT);
+                    warmupClient
                             .get()
                             .uri(
-                                    "http://localhost:8080/transactions/{transactionId}",
+                                    "/transactions/{transactionId}",
                                     newTransactionResponseDto.getTransactionId()
                             )
                             .header("X-Client-Id", TransactionInfoDto.ClientIdEnum.CHECKOUT.toString())
                             .header("x-api-key", primaryKey)
                             .retrieve()
                             .toBodilessEntity()
-                            .block(Duration.ofSeconds(30));
+                            .block(WARMUP_TIMEOUT);
                 }
         );
 
