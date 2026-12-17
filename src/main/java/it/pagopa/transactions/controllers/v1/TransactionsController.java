@@ -309,8 +309,8 @@ public class TransactionsController implements TransactionsApi {
                 )
                 .details(
                         Map.of(
-                                "fee",
-                                String.valueOf(exception.getRequestedFee() / 100),
+                                "fee_eurocents",
+                                String.valueOf(exception.getRequestedFee()),
                                 "language",
                                 exception.getLanguage().toString()
                         )
@@ -322,9 +322,9 @@ public class TransactionsController implements TransactionsApi {
                         .status(409)
                         .title("Cannot find a PSP with the requested parameters")
                         .detail(
-                                "Cannot find a PSP with fee %d and language %s for transaction with payment token '%s'"
+                                "Cannot find a PSP with fee (euro cents) %d and language %s for transaction with payment token '%s'"
                                         .formatted(
-                                                exception.getRequestedFee() / 100,
+                                                exception.getRequestedFee(),
                                                 exception.getLanguage(),
                                                 exception.getTransactionId().value()
                                         )
@@ -588,9 +588,9 @@ public class TransactionsController implements TransactionsApi {
                 .failure()
                 .details(
                         Map.of(
-                                "request_amount",
+                                "request_amount_eurocents",
                                 Objects.toString(exception.getRequestAmount()),
-                                "transaction_amount",
+                                "transaction_amount_eurocents",
                                 Objects.toString(exception.getTransactionAmount())
                         )
                 )
