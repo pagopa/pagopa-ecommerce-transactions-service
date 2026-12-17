@@ -4,9 +4,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import io.netty.channel.ChannelOption;
-import io.netty.handler.timeout.ReadTimeoutHandler;
 import it.pagopa.ecommerce.commons.client.NodeForwarderClient;
+import it.pagopa.ecommerce.commons.client.WebClientTransport;
 import it.pagopa.generated.ecommerce.redirect.v1.dto.RedirectUrlRequestDto;
 import it.pagopa.generated.ecommerce.redirect.v1.dto.RedirectUrlResponseDto;
 import it.pagopa.transactions.utils.soap.Jaxb2SoapDecoder;
@@ -16,14 +15,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.codec.StringDecoder;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.http.codec.json.Jackson2JsonDecoder;
 import org.springframework.http.codec.json.Jackson2JsonEncoder;
 import org.springframework.web.reactive.function.client.ExchangeStrategies;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.netty.http.client.HttpClient;
-
-import java.util.concurrent.TimeUnit;
 
 @Configuration
 public class WebClientsConfig {
@@ -34,13 +29,6 @@ public class WebClientsConfig {
                                    @Value("${nodo.readTimeout}") int nodoReadTimeout,
                                    @Value("${nodo.connectionTimeout}") int nodoConnectionTimeout
     ) {
-
-        HttpClient httpClient = HttpClient.create().option(ChannelOption.CONNECT_TIMEOUT_MILLIS, nodoConnectionTimeout)
-                .doOnConnected(
-                        connection -> connection
-                                .addHandlerLast(new ReadTimeoutHandler(nodoReadTimeout, TimeUnit.MILLISECONDS))
-                )
-                .resolver(nameResolverSpec -> nameResolverSpec.ndots(1));
 
         ExchangeStrategies exchangeStrategies = ExchangeStrategies.builder().codecs(clientCodecConfigurer -> {
 
@@ -54,7 +42,8 @@ public class WebClientsConfig {
         }).build();
 
         return WebClient.builder().baseUrl(nodoHostname)
-                .clientConnector(new ReactorClientHttpConnector(httpClient)).exchangeStrategies(exchangeStrategies)
+                .clientConnector(WebClientTransport.connector(nodoReadTimeout, nodoConnectionTimeout))
+                .exchangeStrategies(exchangeStrategies)
                 .build();
     }
 
@@ -83,20 +72,12 @@ public class WebClientsConfig {
                                                                                                                        "${ecommercePaymentMethods.apiKey}"
                                                                                                                    ) String apiKey
     ) {
-        HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, ecommercePaymentMethodsConnectionTimeout)
-                .doOnConnected(
-                        connection -> connection.addHandlerLast(
-                                new ReadTimeoutHandler(
-                                        ecommercePaymentMethodsReadTimeout,
-                                        TimeUnit.MILLISECONDS
-                                )
-                        )
-                ).resolver(nameResolverSpec -> nameResolverSpec.ndots(1));
-
         WebClient webClient = it.pagopa.generated.ecommerce.paymentmethods.v1.ApiClient.buildWebClientBuilder()
                 .clientConnector(
-                        new ReactorClientHttpConnector(httpClient)
+                        WebClientTransport.connector(
+                                ecommercePaymentMethodsReadTimeout,
+                                ecommercePaymentMethodsConnectionTimeout
+                        )
                 ).baseUrl(ecommercePaymentMethodsUri).build();
 
         it.pagopa.generated.ecommerce.paymentmethods.v1.ApiClient apiClient = new it.pagopa.generated.ecommerce.paymentmethods.v1.ApiClient(
@@ -121,21 +102,9 @@ public class WebClientsConfig {
                                                                             "${wallet.apiKey}"
                                                                         ) String apiKey
     ) {
-        HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, walletConnectionTimeout)
-                .doOnConnected(
-                        connection -> connection.addHandlerLast(
-                                new ReadTimeoutHandler(
-                                        walletReadTimeout,
-                                        TimeUnit.MILLISECONDS
-                                )
-                        )
-                ).resolver(nameResolverSpec -> nameResolverSpec.ndots(1));
-
         WebClient webClient = it.pagopa.generated.wallet.v1.ApiClient.buildWebClientBuilder()
-                .clientConnector(
-                        new ReactorClientHttpConnector(httpClient)
-                ).baseUrl(walletUri).build();
+                .clientConnector(WebClientTransport.connector(walletReadTimeout, walletConnectionTimeout))
+                .baseUrl(walletUri).build();
 
         it.pagopa.generated.wallet.v1.ApiClient apiClient = new it.pagopa.generated.wallet.v1.ApiClient(
                 webClient
@@ -197,20 +166,12 @@ public class WebClientsConfig {
                                                                                                                        "${ecommercePaymentMethods.apiKey}"
                                                                                                                    ) String apiKey
     ) {
-        HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, ecommercePaymentMethodsConnectionTimeout)
-                .doOnConnected(
-                        connection -> connection.addHandlerLast(
-                                new ReadTimeoutHandler(
-                                        ecommercePaymentMethodsReadTimeout,
-                                        TimeUnit.MILLISECONDS
-                                )
-                        )
-                ).resolver(nameResolverSpec -> nameResolverSpec.ndots(1));
-
         WebClient webClient = it.pagopa.generated.ecommerce.paymentmethods.v2.ApiClient.buildWebClientBuilder()
                 .clientConnector(
-                        new ReactorClientHttpConnector(httpClient)
+                        WebClientTransport.connector(
+                                ecommercePaymentMethodsReadTimeout,
+                                ecommercePaymentMethodsConnectionTimeout
+                        )
                 ).baseUrl(ecommercePaymentMethodsUri).build();
 
         it.pagopa.generated.ecommerce.paymentmethods.v2.ApiClient apiClient = new it.pagopa.generated.ecommerce.paymentmethods.v2.ApiClient(
@@ -235,20 +196,12 @@ public class WebClientsConfig {
                                                                                                                                             "${ecommercePaymentMethodsHandler.apiKey}"
                                                                                                                                         ) String apiKey
     ) {
-        HttpClient httpClient = HttpClient.create()
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, ecommercePaymentMethodsHandlerConnectionTimeout)
-                .doOnConnected(
-                        connection -> connection.addHandlerLast(
-                                new ReadTimeoutHandler(
-                                        ecommercePaymentMethodsHandlerReadTimeout,
-                                        TimeUnit.MILLISECONDS
-                                )
-                        )
-                ).resolver(nameResolverSpec -> nameResolverSpec.ndots(1));
-
         WebClient webClient = it.pagopa.generated.ecommerce.paymentmethods.v1.ApiClient.buildWebClientBuilder()
                 .clientConnector(
-                        new ReactorClientHttpConnector(httpClient)
+                        WebClientTransport.connector(
+                                ecommercePaymentMethodsHandlerReadTimeout,
+                                ecommercePaymentMethodsHandlerConnectionTimeout
+                        )
                 ).baseUrl(ecommercePaymentMethodsHandlerUri).build();
 
         it.pagopa.generated.ecommerce.paymentmethodshandler.v1.ApiClient apiClient = new it.pagopa.generated.ecommerce.paymentmethodshandler.v1.ApiClient(

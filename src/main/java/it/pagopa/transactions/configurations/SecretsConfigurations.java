@@ -1,11 +1,13 @@
 package it.pagopa.transactions.configurations;
 
+import it.pagopa.ecommerce.commons.client.WebClientTransport;
 import it.pagopa.ecommerce.commons.utils.ConfidentialDataManager;
 import it.pagopa.generated.pdv.v1.ApiClient;
 import it.pagopa.generated.pdv.v1.api.TokenApi;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.web.reactive.function.client.WebClient;
 
 @Configuration
 public class SecretsConfigurations {
@@ -16,9 +18,18 @@ public class SecretsConfigurations {
                                                ) String personalDataVaultApiKey,
                                                @Value(
                                                    "${confidentialDataManager.personalDataVault.apiBasePath}"
-                                               ) String apiBasePath
+                                               ) String apiBasePath,
+                                               @Value(
+                                                   "${confidentialDataManager.personalDataVault.readTimeout}"
+                                               ) int readTimeout,
+                                               @Value(
+                                                   "${confidentialDataManager.personalDataVault.connectionTimeout}"
+                                               ) int connectionTimeout
     ) {
-        ApiClient pdvApiClient = new ApiClient();
+        WebClient webClient = ApiClient.buildWebClientBuilder()
+                .clientConnector(WebClientTransport.connector(readTimeout, connectionTimeout))
+                .build();
+        ApiClient pdvApiClient = new ApiClient(webClient);
         pdvApiClient.setApiKey(personalDataVaultApiKey);
         pdvApiClient.setBasePath(apiBasePath);
 
