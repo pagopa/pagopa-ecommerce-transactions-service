@@ -1,5 +1,6 @@
 package it.pagopa.transactions.configurations;
 
+import it.pagopa.ecommerce.commons.client.WebClientTransport;
 import it.pagopa.ecommerce.commons.utils.ConfidentialDataManager;
 import it.pagopa.generated.pdv.v1.ApiClient;
 import it.pagopa.generated.pdv.v1.api.TokenApi;

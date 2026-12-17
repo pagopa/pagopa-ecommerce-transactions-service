@@ -1,6 +1,7 @@
 package it.pagopa.transactions.configurations;
 
 import it.pagopa.ecommerce.commons.client.JwtIssuerClient;
+import it.pagopa.ecommerce.commons.client.WebClientTransport;
 import it.pagopa.ecommerce.commons.generated.jwtissuer.v1.ApiClient;
 import it.pagopa.ecommerce.commons.generated.jwtissuer.v1.api.JwtIssuerApi;
 import org.springframework.beans.factory.annotation.Value;
