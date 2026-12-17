@@ -309,11 +309,11 @@
       "sha256": "T-tKHPs6GEvPXxmeIJk13plEsYto0MD0PmBqrJ3lH78="
     },
     {
-      "id": "it.pagopa:pagopa-ecommerce-commons:jar:3.15.2",
+      "id": "it.pagopa:pagopa-ecommerce-commons:jar:3.15.2-CHK-5182-add-http-client-factory-method-SNAPSHOT-07a8dab",
       "artifactId": "pagopa-ecommerce-commons",
       "groupId": "it.pagopa",
-      "version": "3.15.2",
-      "sha256": "wVmTzJBRaKetEi6hOvDyl7oJQlLHMjOOU53oImoxMaM="
+      "version": "3.15.2-CHK-5182-add-http-client-factory-method-SNAPSHOT-07a8dab",
+      "sha256": "GlSvA_DMJc35-lSqnUPPCtXtmfsr25OLQ8a-FC12fRI="
     },
     {
       "id": "com.fasterxml.jackson.datatype:jackson-datatype-jdk8:jar:2.18.3",
@@ -1688,11 +1688,11 @@
       "sha256": "deQif7fcX5fD1Gic0cJDn02wvRjOovokLEZWzZPFmao="
     },
     {
-      "id": "it.pagopa:pagopa-ecommerce-commons:test-jar:tests:3.15.2",
+      "id": "it.pagopa:pagopa-ecommerce-commons:test-jar:tests:3.15.2-CHK-5182-add-http-client-factory-method-SNAPSHOT-07a8dab",
       "artifactId": "pagopa-ecommerce-commons",
       "groupId": "it.pagopa",
-      "version": "3.15.2",
-      "sha256": "yEHXbB7ZQuFkihQ45KW9vP1F2gqrJPmTUErk9GNuNyA="
+      "version": "3.15.2-CHK-5182-add-http-client-factory-method-SNAPSHOT-07a8dab",
+      "sha256": "ZHkFWI5RSHUdVIil3XGm8vPNDZwx4vxiJVN3yaYTw7Q="
     },
     {
       "id": "io.netty:netty-resolver-dns-native-macos:jar:osx-aarch_64:4.1.119.Final",
