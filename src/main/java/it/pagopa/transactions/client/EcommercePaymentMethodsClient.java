@@ -50,7 +50,7 @@ public class EcommercePaymentMethodsClient {
         return ecommercePaymentMethodsWebClientV2
                 .calculateFees(paymentMethodId, transactionId, calculateFeeRequestDto, maxOccurrences)
                 .doOnNext(
-                        v -> LogTracingUtils.loggerTracingUtils()
+                        calculateFeeResponse -> LogTracingUtils.loggerTracingUtils()
                                 .dependency(LogTracingUtils.PAYMENT_METHODS_SERVICE_DEPENDENCY)
                                 .success()
                                 .details(
@@ -60,7 +60,9 @@ public class EcommercePaymentMethodsClient {
                                                 "is_all_ccp",
                                                 Objects.toString(calculateFeeRequestDto.getIsAllCCP()),
                                                 "touchpoint",
-                                                calculateFeeRequestDto.getTouchpoint()
+                                                calculateFeeRequestDto.getTouchpoint(),
+                                                "response_bundles",
+                                                calculateFeeResponse.getBundles().toString()
                                         )
                                 )
                                 .logInfo(log, "Retrieved calculated fees")
