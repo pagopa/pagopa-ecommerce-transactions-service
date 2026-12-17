@@ -792,9 +792,4 @@ public class TransactionsController implements TransactionsApi {
                 )
         );
     }
-
-    public static void main(String[] args) {
-        int test = 90;
-        System.out.println(90 / 100);
-    }
 }
