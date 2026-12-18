@@ -16,7 +16,11 @@ import it.pagopa.ecommerce.commons.redis.reactivetemplatewrappers.v2.ReactivePay
 import it.pagopa.ecommerce.commons.utils.OpenTelemetryUtils;
 import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
 import it.pagopa.ecommerce.commons.v1.TransactionTestUtils;
+import it.pagopa.generated.ecommerce.paymentmethods.v2.dto.CalculateFeeRequestDto;
 import it.pagopa.generated.transactions.server.model.*;
+import it.pagopa.generated.wallet.v1.dto.ContextualOnboardDetailsDto;
+import it.pagopa.generated.wallet.v1.dto.WalletAuthCardDataDto;
+import it.pagopa.generated.wallet.v1.dto.WalletAuthDataDto;
 import it.pagopa.transactions.client.*;
 import it.pagopa.transactions.exceptions.InvalidRequestException;
 import it.pagopa.transactions.exceptions.PaymentMethodNotFoundException;
@@ -28,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -177,6 +182,8 @@ class TransactionServiceTests {
     private ReactiveExclusiveLockDocumentWrapper exclusiveLockDocumentWrapper;
 
     final String TRANSACTION_ID = TransactionTestUtils.TRANSACTION_ID;
+
+    private static final String WALLET_CARD_BIN = "123456";
 
     @Test
     void getTransactionReturnsTransactionDataOriginProvided() {
@@ -614,6 +621,76 @@ class TransactionServiceTests {
         verify(ecommercePaymentMethodsClient, times(1))
                 .retrieveCardData("paymentInstrumentId", "orderId");
         verify(ecommercePaymentMethodsHandlerClient, times(0)).retrieveCardData(any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("walletBinContextualOnboardingTestArguments")
+    void shouldSetBinInCalculateFeeOnlyForContextualOnboardingWallet(
+                                                                     String onboardingTransactionId,
+                                                                     String expectedBin
+    ) {
+        Transaction transaction = TransactionTestUtils.transactionDocument(
+                it.pagopa.ecommerce.commons.generated.server.model.TransactionStatusDto.ACTIVATED,
+                ZonedDateTime.now()
+        );
+        transaction.setClientId(Transaction.ClientId.CHECKOUT);
+        UUID walletId = UUID.randomUUID();
+
+        RequestAuthorizationRequestDto authorizationRequest = new RequestAuthorizationRequestDto()
+                .amount(transaction.getPaymentNotices().stream().mapToLong(PaymentNotice::getAmount).sum())
+                .paymentInstrumentId("paymentInstrumentId")
+                .language(RequestAuthorizationRequestDto.LanguageEnum.IT)
+                .fee(0)
+                .pspId("PSP_CODE")
+                .isAllCCP(false)
+                .details(new WalletAuthRequestDetailsDto().detailType("wallet").walletId(walletId.toString()));
+
+        WalletAuthDataDto walletAuthDataDto = new WalletAuthDataDto()
+                .walletId(walletId)
+                .brand("brand")
+                .contractId("contractId")
+                .paymentMethodData(new WalletAuthCardDataDto().bin(WALLET_CARD_BIN));
+        if (onboardingTransactionId != null) {
+            walletAuthDataDto.contextualOnboardDetails(
+                    new ContextualOnboardDetailsDto().transactionId(onboardingTransactionId).sessionId("sessionId")
+            );
+        }
+
+        /* preconditions */
+
+        when(walletClient.getWalletInfo(walletId.toString())).thenReturn(Mono.just(walletAuthDataDto));
+        when(ecommercePaymentMethodsClient.calculateFee(any(), any(), any(), any()))
+                .thenReturn(Mono.error(new InvalidRequestException("calculate fee stopped")));
+        when(transactionsEventStoreRepository.findByTransactionIdOrderByCreationDateAsc(any()))
+                .thenReturn(Flux.just(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.transactionActivateEvent()));
+
+        /* test */
+
+        StepVerifier.create(
+                transactionsServiceV1
+                        .requestTransactionAuthorization(
+                                TRANSACTION_ID,
+                                UUID.fromString(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.USER_ID),
+                                null,
+                                null,
+                                authorizationRequest
+                        )
+        )
+                .expectError(InvalidRequestException.class)
+                .verify();
+
+        ArgumentCaptor<CalculateFeeRequestDto> feeRequestCaptor = ArgumentCaptor
+                .forClass(CalculateFeeRequestDto.class);
+        verify(ecommercePaymentMethodsClient).calculateFee(any(), any(), feeRequestCaptor.capture(), any());
+        assertEquals(expectedBin, feeRequestCaptor.getValue().getBin());
+    }
+
+    private static Stream<Arguments> walletBinContextualOnboardingTestArguments() {
+        return Stream.of(
+                Arguments.of(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.TRANSACTION_ID, null),
+                Arguments.of(UUID.randomUUID().toString().replace("-", ""), WALLET_CARD_BIN),
+                Arguments.of(null, WALLET_CARD_BIN)
+        );
     }
 
     @Test

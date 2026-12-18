@@ -21,7 +21,9 @@ import it.pagopa.ecommerce.commons.utils.UpdateTransactionStatusTracerUtils;
 import it.pagopa.generated.ecommerce.paymentmethods.v1.dto.PaymentMethodResponseDto;
 import it.pagopa.generated.ecommerce.paymentmethods.v2.dto.*;
 import it.pagopa.generated.transactions.server.model.*;
+import it.pagopa.generated.wallet.v1.dto.ContextualOnboardDetailsDto;
 import it.pagopa.generated.wallet.v1.dto.WalletAuthCardDataDto;
+import it.pagopa.generated.wallet.v1.dto.WalletAuthDataDto;
 import it.pagopa.transactions.client.EcommercePaymentMethodsClient;
 import it.pagopa.transactions.client.EcommercePaymentMethodsHandlerClient;
 import it.pagopa.transactions.client.WalletClient;
@@ -703,8 +705,7 @@ public class TransactionsService {
                                                                                                                                           RequestAuthorizationRequestDto authRequest
     ) {
         String clientId = transaction.getClientId().toString();
-
-        return retrieveInformationFromAuthorizationRequest(authRequest, clientId)
+        return retrieveInformationFromAuthorizationRequest(authRequest, clientId, transaction)
                 .flatMap(
                         paymentSessionData -> calculateTransactionFee(
                                 transaction,
@@ -1335,7 +1336,7 @@ public class TransactionsService {
 
     }
 
-    private Mono<PaymentSessionData> retrieveInformationFromAuthorizationRequest(RequestAuthorizationRequestDto requestAuthorizationRequestDto, String clientId) {
+    private Mono<PaymentSessionData> retrieveInformationFromAuthorizationRequest(RequestAuthorizationRequestDto requestAuthorizationRequestDto, String clientId, BaseTransaction transaction) {
         return switch (requestAuthorizationRequestDto.getDetails()) {
             case CardsAuthRequestDetailsDto cards -> ecommercePaymentMethodsHandlerEnabled
                     ? ecommercePaymentMethodsHandlerClient.retrieveCardData(requestAuthorizationRequestDto.getPaymentInstrumentId(), cards.getOrderId(), clientId)
@@ -1346,7 +1347,12 @@ public class TransactionsService {
                     .getWalletInfo(wallet.getWalletId())
                     .map(walletAuthDataDto -> {
                         String bin = null;
-                        if (walletAuthDataDto.getPaymentMethodData() instanceof WalletAuthCardDataDto cardsData) {
+                        /*
+                            PIDM-2722 workaround: set to null bin here since contextual onboarding payment flow is not setting
+                            bin in calculate fees requests by IO app so that bin response are equals.
+                            TODO: remove isWalletContextualOnboarding check once IO app send walletId field correctly
+                         */
+                        if (walletAuthDataDto.getPaymentMethodData() instanceof WalletAuthCardDataDto cardsData && !isWalletContextualOnboarding(transaction, walletAuthDataDto)) {
                             bin = cardsData.getBin();
                         }
                         return PaymentSessionData.create(
@@ -1372,6 +1378,25 @@ public class TransactionsService {
             ));
             default -> Mono.just(PaymentSessionData.create(null, null, null, null, null));
         };
+    }
+
+    /**
+     * Check if wallet is a contextual onboarding checking for wallet creation
+     * transactionId match with current transactionId
+     *
+     * @param transaction       the domain object transaction id
+     * @param walletAuthDataDto the auth data associated to wallet transaction
+     * @return true if the wallet is created contextually to the current transaction
+     */
+    private boolean isWalletContextualOnboarding(
+                                                 BaseTransaction transaction,
+                                                 WalletAuthDataDto walletAuthDataDto
+    ) {
+        return Optional
+                .ofNullable(walletAuthDataDto.getContextualOnboardDetails())
+                .map(ContextualOnboardDetailsDto::getTransactionId)
+                .map(transactionId -> transactionId.equals(transaction.getTransactionId().value()))
+                .orElse(false);
     }
 
     /**
