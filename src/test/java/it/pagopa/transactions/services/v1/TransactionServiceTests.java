@@ -687,9 +687,9 @@ class TransactionServiceTests {
 
     private static Stream<Arguments> walletBinContextualOnboardingTestArguments() {
         return Stream.of(
-                Arguments.of(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.TRANSACTION_ID, WALLET_CARD_BIN),
-                Arguments.of(UUID.randomUUID().toString().replace("-", ""), null),
-                Arguments.of(null, null)
+                Arguments.of(it.pagopa.ecommerce.commons.v2.TransactionTestUtils.TRANSACTION_ID, null),
+                Arguments.of(UUID.randomUUID().toString().replace("-", ""), WALLET_CARD_BIN),
+                Arguments.of(null, WALLET_CARD_BIN)
         );
     }
 

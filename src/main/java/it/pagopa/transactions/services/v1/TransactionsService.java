@@ -1352,7 +1352,7 @@ public class TransactionsService {
                             bin in calculate fees requests by IO app so that bin response are equals.
                             TODO: remove isWalletContextualOnboarding check once IO app send walletId field correctly
                          */
-                        if (walletAuthDataDto.getPaymentMethodData() instanceof WalletAuthCardDataDto cardsData && isWalletContextualOnboarding(transaction, walletAuthDataDto)) {
+                        if (walletAuthDataDto.getPaymentMethodData() instanceof WalletAuthCardDataDto cardsData && !isWalletContextualOnboarding(transaction, walletAuthDataDto)) {
                             bin = cardsData.getBin();
                         }
                         return PaymentSessionData.create(
